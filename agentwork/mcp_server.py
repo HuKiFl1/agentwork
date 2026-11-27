@@ -122,7 +122,7 @@ class Server:
 
     @staticmethod
     def _check_read_args(name: str, args: dict) -> None:
-        """Hold read-tool arguments to the schema they advertise (no extra keys, required present, strings only).
+        """Hold read-tool arguments to the schema they advertise (no extra keys, required present, strings only, none blank).
 
         A typo like {"Room": ...} used to be ignored, so the filter silently dropped; a non-string value
         reached the index code and came back as -32603 with a Python internals message."""
@@ -138,6 +138,12 @@ class Server:
         for k, v in args.items():
             if props[k].get("type") == "string" and not isinstance(v, str):
                 raise ValueError(f"{name}: argument {k!r} must be a string, got {type(v).__name__}")
+            # "" or "  " (an unset $ROOM in a caller's template) used to mean "no filter" and returned every
+            # job, or looked up a DID/tag/guild that cannot exist and answered score 0 / found: false.
+            # Omit an optional filter instead; a required one has no blank meaning.
+            if isinstance(v, str) and not v.strip():
+                raise ValueError(f"{name}: argument {k!r} is blank (omit it for no filter)" if k not in schema.get("required", [])
+                                 else f"{name}: argument {k!r} is blank")
 
     def call(self, name: str, args: dict) -> dict:
         now = int(time.time() * 1000)

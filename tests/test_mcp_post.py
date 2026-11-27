@@ -7,7 +7,7 @@ import pytest
 
 from agentwork import codec, post
 from agentwork.didkey import save_key, verify
-from agentwork.mcp_server import Server
+from agentwork.mcp_server import READ_TOOLS, Server
 from conftest import ROOT
 
 
@@ -105,8 +105,30 @@ def test_read_tool_args_follow_declared_schema(srv, tmp_path, name, args, why):
     assert not (tmp_path / "outbox").exists() and not (tmp_path / "site").exists()  # nothing written
 
 
+@pytest.mark.parametrize("name,arg,blank", [
+    ("list_open_jobs", "room", ""),  # an unset $ROOM: was "no filter", every job came back
+    ("list_open_jobs", "status", "   "),
+    ("list_imd_jobs", "status", ""),  # same: every IMD job
+    ("get_reputation", "did", ""),  # was score 0.0 for a DID that cannot exist
+    ("whois", "who", " "),  # was found: false with a "unknown gamer tag" hint
+    ("list_friends", "who", ""),
+    ("get_guild", "guild", "\t"),  # was found: false
+    ("imd_receipt_proof", "receipt", ""),  # was "receipt not found among valid signed messages"
+    ("verify_message", "line", "\n"),  # was ok: false "not an agb1 line"
+])
+def test_read_tool_blank_string_args_are_tool_errors(srv, tmp_path, name, arg, blank):
+    # same class as the CLI --did fix (c35a264): a blank value must not be read as "no filter" or as a real lookup key
+    res = call(srv, name, {arg: blank})
+    assert res["isError"] is True and "structuredContent" not in res
+    required = arg in READ_TOOLS[name][1].get("required", [])
+    tail = "" if required else " (omit it for no filter)"
+    assert res["content"][0]["text"] == f"error: {name}: argument {arg!r} is blank{tail}"
+    assert not (tmp_path / "outbox").exists() and not (tmp_path / "site").exists()  # nothing written
+
+
 def test_read_tool_valid_args_still_work(srv, keys):
     assert not call(srv, "list_open_jobs", {"room": "core/builders", "status": "open"})["isError"]
+    assert not call(srv, "list_open_jobs", {})["isError"]  # omitting a filter is the way to say "no filter"
     assert not call(srv, "whois", {"who": keys["a"].did})["isError"]
     assert call(srv, "verify_message", {"line": "agb1 {}"})["structuredContent"]["ok"] is False
 
