@@ -255,3 +255,18 @@ def test_lineage_append_refuses_chain_breaking_fields(env, capsys, action, field
     with pytest.raises(SystemExit) as ex:
         cli.main(["lineage", "verify", "--log", env["log"]])
     assert ex.value.code == 0
+
+
+@pytest.mark.parametrize("name", ["lineage-kind-list-signed", "lineage-kind-object-signed"])
+def test_verify_non_string_lineage_kind_is_fail_not_traceback(tmp_path, capsys, name):
+    """SPEC §6: a signed lineage line whose b.kind is a list/object prints FAIL and exits 1 (was TypeError)."""
+    import json
+    from pathlib import Path
+    V = json.loads((Path(__file__).resolve().parents[1] / "vectors" / "agb1-v1.json").read_text())
+    line = next(v["line"] for v in V["invalid"] if v["name"] == name)
+    f = tmp_path / "line.txt"
+    f.write_text(line + "\n", encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        cli.main(["verify", str(f)])
+    assert e.value.code == 1
+    assert capsys.readouterr().out == "FAIL $.b.kind: expected one of inception, entry, checkpoint, handoff, rotation, tombstone\n"

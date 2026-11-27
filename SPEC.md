@@ -136,7 +136,9 @@ because the envelope verifies itself. Suggested mapping: Technocore room `builde
 ## 6. Genealogy (lineage log)
 
 `t = "lineage"`, `s = "agb.lineage/1"`. Body: `kind`, `seq`, and for every kind but inception,
-`lin` (`"lin:" + cid of the inception`) and `prev` (cid of the previous entry).
+`lin` (`"lin:" + cid of the inception`) and `prev` (cid of the previous entry). `kind` MUST be
+one of the six strings below; any other value, including a non-string (list, object, number,
+null), rejects the line like any other malformed body (§2).
 
 | kind | fields |
 |---|---|

@@ -240,7 +240,9 @@ def _lineage_body(v: Any, p: str) -> None:
     if not isinstance(v, dict):
         _fail(p, "expected object")
     kind = v.get("kind")
-    if kind not in _LIN_KIND:
+    # isinstance first: a list or object kind is unhashable, and `in` on the dict raised TypeError
+    # out of decode() instead of rejecting the line (one hostile line crashed verify and indexers).
+    if not isinstance(kind, str) or kind not in _LIN_KIND:
         _fail(f"{p}.kind", f"expected one of {', '.join(LINEAGE_KINDS)}")
     req, opt = _LIN_KIND[kind]
     req = {"kind": s_enum(*LINEAGE_KINDS), "seq": s_int(0, MAX_SAFE_INT), **req}

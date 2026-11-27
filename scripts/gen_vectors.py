@@ -81,6 +81,11 @@ for where, name in (("b", "constructor"), ("b", "toString"), ("b", "hasOwnProper
 lin0 = valid[3]["wire"]
 invalid.append({"name": "unknown-lineage-key-constructor-signed",
                 "line": resigned(lambda e: e["b"].__setitem__("constructor", "x"), base=lin0)})
+# A lineage kind that is not a string (SPEC §6) is a malformed body, not a crash: python looked it up
+# in a dict and raised TypeError (unhashable) on a list or object, out of decode, verify_line and indexers.
+for name, kind in (("list", ["entry"]), ("object", {"entry": 1}), ("int", 1), ("null", None)):
+    invalid.append({"name": f"lineage-kind-{name}-signed",
+                    "line": resigned(lambda e, kind=kind: e["b"].__setitem__("kind", kind), base=lin0)})
 # Only ASCII SP/HT/LF/CR around a line are transport framing (SPEC §1). Any other padding is
 # rejected, so Python str.strip() and JS String.trim() (different sets) cannot disagree on a verdict.
 for name, pad in (("pad-file-separator", "\x1c"), ("pad-unit-separator", "\x1f"), ("pad-next-line", "\x85"),
