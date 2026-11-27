@@ -64,6 +64,8 @@ Unknown fields are rejected (envelope and bodies). Extensions use a new schema i
 ## 3. Intents and bodies
 
 Amounts: `{"asset": "FLOP", "amt": "<decimal base units>"}`; asset codes `[A-Z0-9]{2,12}`.
+String limits (`≤1000`, `≤140`…) count Unicode code points, not UTF-16 code units: an emoji
+such as U+1F680 counts as 1. Vectors `note-limit-astral` / `note-over-limit-astral` pin the edge.
 FLOP has 18 decimals.
 
 | `t` | `ref` | body (required · *optional*) | meaning |

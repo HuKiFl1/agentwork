@@ -151,7 +151,9 @@ export function verifySig(did, sig, msg) {
 }
 
 // ── schema (same rules as codec.py) ──
-const str = (max, min = 1) => (v, p) => { if (typeof v !== "string" || v.length < min || v.length > max) fail(p, `expected string of ${min}..${max} chars`); };
+// Limits count code points like Python len(), not UTF-16 units (v.length), so an emoji is 1, not 2 (SPEC §3).
+const cpLen = (v) => { let n = 0; for (const _ of v) n++; return n; };
+const str = (max, min = 1) => (v, p) => { if (typeof v !== "string" || cpLen(v) < min || cpLen(v) > max) fail(p, `expected string of ${min}..${max} chars`); };
 const re = (rx, what) => (v, p) => { if (typeof v !== "string" || !rx.test(v)) fail(p, `expected ${what}`); };
 const int = (lo, hi) => (v, p) => { if (typeof v !== "number" || !Number.isInteger(v) || v < lo || v > hi) fail(p, `expected integer ${lo}..${hi}`); };
 const oneOf = (...o) => (v, p) => { if (!o.includes(v)) fail(p, `expected one of ${o.join(", ")}`); };

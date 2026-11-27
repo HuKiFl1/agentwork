@@ -34,6 +34,11 @@ valid.append(vec("offer", bob, "bob", "offer", "core/builders",
                  ref=valid[0]["cid"], dt=60000, n="0000000000000003"))
 valid.append(vec("lineage-inception", alice, "alice", "lineage", "lineage",
                  {"kind": "inception", "seq": 0, "purpose": "test lineage"}, n="0000000000000004"))
+# String limits count Unicode code points (SPEC §3), not UTF-16 units: 140 astral chars (280 units)
+# is exactly at the friend_request note limit in both codecs; 141 is over it in both.
+ASTRAL = "\U0001F680"
+valid.append(vec("note-limit-astral", alice, "alice", "friend_request", "core/builders",
+                 {"to": bob.did, "note": ASTRAL * 140}, n="0000000000000005"))
 
 w0 = valid[0]["wire"]
 env0 = json.loads(w0[5:])
@@ -53,6 +58,10 @@ invalid = [
     {"name": "missing-ref-on-offer", "line": "agb1 " + codec.canonical({k: v for k, v in json.loads(valid[2]["wire"][5:]).items() if k != "ref"})},
     {"name": "wrong-prefix", "line": "agb2 " + w0[5:]},
     {"name": "schema-mismatch", "line": mutate(lambda e: e.update(s="agb.offer/1"))},
+    {"name": "note-over-limit-astral", "line": codec.PREFIX + codec.canonical(
+        (lambda e: (e.update(cid=codec.compute_cid(e), sig=alice.sign(codec.SIG_DOMAIN + codec.compute_cid(e).encode("ascii"))), e)[1])(
+            {"t": "friend_request", "s": "agb.friend_request/1", "from": alice.did, "ts": TS, "n": "0000000000000006",
+             "room": "core/builders", "b": {"to": bob.did, "note": ASTRAL * 141}}))},
 ]
 # Only ASCII SP/HT/LF/CR around a line are transport framing (SPEC §1). Any other padding is
 # rejected, so Python str.strip() and JS String.trim() (different sets) cannot disagree on a verdict.
