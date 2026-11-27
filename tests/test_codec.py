@@ -91,3 +91,29 @@ def test_did_roundtrip(keys):
     did = keys["c"].did
     assert didkey.did_from_public(didkey.public_key(did)) == did
     assert not didkey.is_did("did:key:z6Mkbad")
+
+
+# SPEC §1 framing: only ASCII SP/HT/LF/CR around a wire line are stripped. Python's str.strip()
+# and JS String.trim() strip different Unicode sets (\x1c-\x1f/\x85 vs \ufeff), so the two codecs
+# used to disagree on whether a padded line verified.
+@pytest.mark.parametrize("pad", [" ", "\t", "\r\n", " \t\r\n "])
+def test_ascii_whitespace_padding_still_decodes(pad):
+    w0 = V["valid"][0]["wire"]
+    assert codec.decode(pad + w0 + pad)["cid"] == V["valid"][0]["cid"]
+    assert codec.looks_like_agb1(pad + w0)
+
+
+@pytest.mark.parametrize("pad", ["\x1c", "\x85", "\u00a0", "\u2028", "\ufeff", "\x0b"])
+def test_non_ascii_padding_is_not_agb1(pad):
+    w0 = V["valid"][0]["wire"]
+    assert not codec.looks_like_agb1(pad + w0)
+    assert not codec.verify_line(pad + w0).ok
+
+
+def test_index_file_does_not_strip_unicode_padding(tmp_path, keys):
+    from agentwork.indexer import Index
+    env = codec.build(keys["a"], "note", "core/x", {"text": "hi"})
+    (tmp_path / "pad.agb1").write_text("\u00a0" + codec.encode(env) + "\u3000\n  " + codec.encode(env) + " \n", encoding="utf-8")
+    idx = Index()
+    idx.add_file(tmp_path / "pad.agb1")
+    assert idx.stats["valid"] == 1 and idx.stats["duplicate"] == 0

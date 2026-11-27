@@ -7,6 +7,9 @@ export const PREFIX = "agb1 ";
 const DOMAIN = "FLOP::agb::v1|";
 const SIG_DOMAIN = "agb1-sig|";
 const MAX_WIRE = 4096;
+// Transport framing around a wire line (SPEC §1): ASCII SP, HT, LF, CR only. Not String.trim(),
+// whose Unicode set differs from Python's str.strip(), so the codecs would disagree on a verdict.
+const WS_EDGES = /^[ \t\n\r]+|[ \t\n\r]+$/g;
 const MAX_SAFE = Number.MAX_SAFE_INTEGER;
 export const SOCIAL_INTENTS = ["handle", "friend_request", "friend_accept", "unfriend", "guild_create", "guild_invite", "guild_join", "guild_leave", "guild_role"];
 export const INTENTS = ["ask", "offer", "accept", "claim", "attest", "receipt", "review", "flag", "lineage", "resolve", "note", ...SOCIAL_INTENTS];
@@ -230,7 +233,7 @@ export const encode = (env) => PREFIX + canonical(env);
 
 export function decode(line, checkSig = true) {
   if (typeof line !== "string") throw new AgbError("line must be a string");
-  line = line.trim();
+  line = line.replace(WS_EDGES, "");
   if (!line.startsWith(PREFIX)) throw new AgbError("not an agb1 line");
   if (line.length > MAX_WIRE) throw new AgbError("line too long");
   const body = line.slice(PREFIX.length);

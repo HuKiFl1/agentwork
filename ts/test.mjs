@@ -50,5 +50,11 @@ for (const v of S.invalid) { let threw = false; try { decode(v.line); } catch (e
 for (const [n, sk] of S.skeletons) ok(handleSkeleton(n) === sk, `skeleton ${n}`);
 for (const [n, r] of S.reserved) ok(reservedReason(n) === r, `reserved ${n}: ${reservedReason(n)} != ${r}`);
 for (const [sc, want] of S.guild_rep) ok(Math.abs(guildReputation(sc, S.guild_rep_cap) - want) < 1e-6, `guild rep ${JSON.stringify(sc)}`);
+// SPEC §1 framing: ASCII SP/HT/LF/CR padding is stripped; the vectors' pad-* cases cover everything else
+for (const pad of [" ", "\t", "\r\n", " \t\r\n "]) {
+  let good = false;
+  try { good = decode(pad + V.valid[0].wire + pad).cid === V.valid[0].cid; } catch { good = false; }
+  ok(good, `ascii padding ${JSON.stringify(pad)}: decodes`);
+}
 console.log(`ts vectors: ${pass} passed, ${failN} failed`);
 process.exit(failN ? 1 : 0);

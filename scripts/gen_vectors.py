@@ -54,6 +54,13 @@ invalid = [
     {"name": "wrong-prefix", "line": "agb2 " + w0[5:]},
     {"name": "schema-mismatch", "line": mutate(lambda e: e.update(s="agb.offer/1"))},
 ]
+# Only ASCII SP/HT/LF/CR around a line are transport framing (SPEC §1). Any other padding is
+# rejected, so Python str.strip() and JS String.trim() (different sets) cannot disagree on a verdict.
+for name, pad in (("pad-file-separator", "\x1c"), ("pad-unit-separator", "\x1f"), ("pad-next-line", "\x85"),
+                  ("pad-nbsp", "\u00a0"), ("pad-line-separator", "\u2028"), ("pad-ideographic-space", "\u3000"),
+                  ("pad-bom", "\ufeff"), ("pad-vertical-tab", "\x0b"), ("pad-form-feed", "\x0c")):
+    invalid.append({"name": name, "line": pad + w0 + pad})
+    invalid.append({"name": name + "-leading", "line": pad + w0})
 out = {"spec": "agb1", "version": 1,
        "keys": "seed = sha256(utf8('agentwork public test key: ' + key_label)); PUBLIC TEST KEYS",
        "cid": "0x + sha256('FLOP::agb::v1|' + canonical_core)", "sig_message": "'agb1-sig|' + cid",

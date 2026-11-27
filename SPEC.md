@@ -36,6 +36,9 @@ agb1 <canonical JSON envelope>
 **Floats are forbidden** (amounts are decimal strings in base units). Keys match
 `[A-Za-z_][A-Za-z0-9_]{0,31}`. Duplicate keys are rejected. A line that does not re-encode to
 exactly itself is rejected (one message, one spelling). Max line length 4,096 chars.
+A reader strips only ASCII space, tab, LF and CR around a line before checking the prefix; any
+other leading or trailing character (NBSP, BOM, U+2028, U+0085, U+001C–U+001F, VT, FF…) makes it
+not an agb1 line. Max length applies after stripping.
 
 ## 2. Envelope
 

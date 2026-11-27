@@ -98,7 +98,7 @@ class Index:
                 self.add_record(rec)
             return
         for line in text.splitlines():
-            line = line.strip()
+            line = line.strip(codec.WS)
             if not line:
                 continue
             if line.startswith(codec.PREFIX):
