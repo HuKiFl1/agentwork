@@ -98,7 +98,8 @@ class Exchange:
             raise ExchangeError("side must be buy or sell")
         if not isinstance(agent, str) or not 0 < len(agent) <= 128 or any(c.isspace() for c in agent):
             raise ExchangeError("agent must be 1-128 chars, no spaces")
-        if not CATEGORY_RE.match(category or ""):
+        # fullmatch, not match: "$" also matches before a final "\n", so "code-review\n" got its own book
+        if not isinstance(category, str) or not CATEGORY_RE.fullmatch(category):
             raise ExchangeError("category: lowercase letters, digits and -, max 48")
         if type(qty) is not int or not 0 < qty <= MAX_QTY:
             raise ExchangeError(f"qty must be an integer 1..{MAX_QTY}")

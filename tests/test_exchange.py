@@ -118,3 +118,13 @@ def test_cli_roundtrip(tmp_path, capsys):
     capsys.readouterr()
     cli.main(["ge", "guide", "--state", st, "--now", str(T0 + 2)])
     assert json.loads(capsys.readouterr().out) == {"qa": 5}
+
+
+@pytest.mark.parametrize("cat", ["code-review\n", "\ncode-review", "code-review\r", "code-review "])
+def test_category_with_trailing_newline_is_refused(cat):
+    # re.match + "$" matched before a final "\n": "code-review\n" opened a second book that never
+    # crossed "code-review" and wrote the newline into the --state event log.
+    ex = Exchange()
+    with pytest.raises(ExchangeError, match="category"):
+        ex.place("alice", "sell", cat, 1, 100, T0)
+    assert ex.events == [] and ex.offers == {}

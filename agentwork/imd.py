@@ -61,7 +61,8 @@ class ImdError(ValueError):
 
 
 def _s(v, pat: re.Pattern) -> str | None:
-    return v if isinstance(v, str) and pat.match(v) else None
+    # fullmatch, not match: "$" also matches before a final "\n", so "7\n" passed as a tokenId
+    return v if isinstance(v, str) and pat.fullmatch(v) else None
 
 
 def _ms(iso) -> int | None:

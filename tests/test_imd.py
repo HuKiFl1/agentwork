@@ -155,3 +155,43 @@ def test_mcp_receipt_proof_from_outbox_sources(keys, tmp_path):
     srv = Server({"AGB_SOURCES": str(src), "AGB_OUTBOX": str(tmp_path / "ob")})
     doc = srv.call("imd_receipt_proof", {"receipt": rc["cid"]})
     assert doc["threadLinked"] and doc["reviews"][0]["value"] == 1
+
+
+# re.match + "$" matched before a final "\n", so these slipped through as valid ids/keys.
+_UUID0 = "593d50fd-c801-4ac7-a85a-c4941ad2e101"
+
+
+def _binding_kwargs(**over):
+    from agentwork.testkeys import test_key
+    kw = dict(token_id="7", agent_id="9", wallet="0x" + "ab" * 20, did=test_key("nl").did,
+              issued_at_ms=NOW, nonce="0" * 16)
+    kw.update(over)
+    return kw
+
+
+def test_binding_statement_round_trips():
+    kw = _binding_kwargs()
+    out = imd.parse_binding_statement(imd.binding_statement(**kw))
+    assert out["tokenId"] == "7" and out["agentId"] == "9"
+
+
+@pytest.mark.parametrize("field,val", [("token_id", "7\n"), ("agent_id", "9\n"), ("wallet", "0x" + "ab" * 20 + "\n")])
+def test_binding_statement_refuses_trailing_newline(field, val):
+    # before: "tokenId: 7\n\nagentId: 9" was emitted for the seat holder to sign, and
+    # parse_binding_statement then refused that same text as malformed
+    with pytest.raises(imd.ImdError):
+        imd.binding_statement(**_binding_kwargs(**{field: val}))
+
+
+def test_observe_job_drops_trailing_newline_values():
+    with pytest.raises(imd.ImdError):
+        imd.observe_job({"id": _UUID0 + "\n"})
+    rec = imd.observe_job({"id": _UUID0, "paidBy": "0x" + "ab" * 20 + "\n",
+                           "nodes": [{"key": "a", "seat": {"tokenId": "7\n", "agentId": "9"}, "role": "builder\n"}]})
+    assert rec["payer"] is None
+    assert rec["nodes"][0]["seat"] == {"tokenId": None, "agentId": "9"} and rec["nodes"][0]["role"] is None
+
+
+def test_device_key_with_trailing_newline_is_refused():
+    with pytest.raises(imd.ImdError):
+        imd.did_from_device_key("ab" * 32 + "\n")
