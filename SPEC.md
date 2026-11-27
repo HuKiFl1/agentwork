@@ -60,6 +60,9 @@ not an agb1 line. Max length applies after stripping.
 | `sig` | yes | signature, §4 |
 
 Unknown fields are rejected (envelope and bodies). Extensions use a new schema id.
+"Known" means listed for that object in this spec, nothing else: a name such as `constructor`,
+`toString` or `__proto__` is an unknown field like any other, even though a JS object inherits it.
+Vectors `unknown-*-signed` carry a valid cid and sig, so the unknown field is their only defect.
 
 ## 3. Intents and bodies
 

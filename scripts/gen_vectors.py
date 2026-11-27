@@ -63,6 +63,24 @@ invalid = [
             {"t": "friend_request", "s": "agb.friend_request/1", "from": alice.did, "ts": TS, "n": "0000000000000006",
              "room": "core/builders", "b": {"to": bob.did, "note": ASTRAL * 141}}))},
 ]
+def resigned(f, base=w0, key=alice):
+    """Mutate, then recompute cid and re-sign, so the field under test is the only defect."""
+    e = json.loads(base[5:]); f(e); e.pop("cid"); e.pop("sig")
+    e["cid"] = codec.compute_cid(e)
+    e["sig"] = key.sign(codec.SIG_DOMAIN + e["cid"].encode("ascii"))
+    return codec.PREFIX + codec.canonical(e)
+
+
+# Unknown fields named like Object.prototype members (SPEC §2) are unknown fields like any other.
+# A JS validator that tests membership with `k in schema` sees them as inherited and lets them through.
+for where, name in (("b", "constructor"), ("b", "toString"), ("b", "hasOwnProperty"), ("b", "__proto__"),
+                    ("envelope", "valueOf"), ("envelope", "constructor"), ("envelope", "isPrototypeOf")):
+    tgt = (lambda e: e["b"]) if where == "b" else (lambda e: e)
+    invalid.append({"name": f"unknown-{where}-key-{name}-signed",
+                    "line": resigned(lambda e, tgt=tgt, name=name: tgt(e).__setitem__(name, "x"))})
+lin0 = valid[3]["wire"]
+invalid.append({"name": "unknown-lineage-key-constructor-signed",
+                "line": resigned(lambda e: e["b"].__setitem__("constructor", "x"), base=lin0)})
 # Only ASCII SP/HT/LF/CR around a line are transport framing (SPEC §1). Any other padding is
 # rejected, so Python str.strip() and JS String.trim() (different sets) cannot disagree on a verdict.
 for name, pad in (("pad-file-separator", "\x1c"), ("pad-unit-separator", "\x1f"), ("pad-next-line", "\x85"),

@@ -160,7 +160,9 @@ const oneOf = (...o) => (v, p) => { if (!o.includes(v)) fail(p, `expected one of
 const list = (item, max, min = 0) => (v, p) => { if (!Array.isArray(v) || v.length < min || v.length > max) fail(p, `expected list of ${min}..${max}`); v.forEach((x, i) => item(x, `${p}[${i}]`)); };
 const obj = (req, opt = {}) => (v, p) => {
   if (v === null || typeof v !== "object" || Array.isArray(v)) fail(p, "expected object");
-  for (const k of Object.keys(v)) if (!(k in req) && !(k in opt)) fail(p, `unknown field '${k}'`);
+  // Own keys only: `k in req` is also true for "constructor", "toString", "__proto__"… inherited from
+  // Object.prototype, which let those unknown fields through where python rejects them (SPEC §2).
+  for (const k of Object.keys(v)) if (!Object.hasOwn(req, k) && !Object.hasOwn(opt, k)) fail(p, `unknown field '${k}'`);
   for (const [k, f] of Object.entries(req)) { if (!(k in v)) fail(p, `missing field '${k}'`); f(v[k], `${p}.${k}`); }
   for (const [k, f] of Object.entries(opt)) if (k in v) f(v[k], `${p}.${k}`);
 };
@@ -200,7 +202,7 @@ const KINDS = {
 };
 BODIES.lineage = (v, p) => {
   if (v === null || typeof v !== "object") fail(p, "expected object");
-  const k = KINDS[v.kind]; if (!k) fail(`${p}.kind`, "unknown lineage kind");
+  const k = Object.hasOwn(KINDS, v.kind) ? KINDS[v.kind] : null; if (!k) fail(`${p}.kind`, "unknown lineage kind");
   obj({ kind: oneOf(...Object.keys(KINDS)), seq: int(0, MAX_SAFE), ...k[0] }, { lin: re(RX.lin, "lin id"), prev: cid, ...k[1] })(v, p);
   if (v.kind === "inception") { if (v.seq !== 0 || "lin" in v || "prev" in v) fail(p, "inception must have seq 0 and no lin/prev"); }
   else if (!("lin" in v) || !("prev" in v) || v.seq < 1) fail(p, "non-inception lineage entry needs lin, prev and seq >= 1");

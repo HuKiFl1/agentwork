@@ -71,5 +71,14 @@ for (const pad of [" ", "\t", "\r\n", " \t\r\n "]) {
   try { mk("\u{1f680}".repeat(1000)); } catch (e) { big = e; }
   ok(big instanceof AgbError, "max wire: 1000 x U+1F680 note (12,000-char wire) refused by build");
 }
+// SPEC §2 unknown fields: names inherited from Object.prototype are unknown too (python parity); build must not sign them
+{
+  const key = keyFromSeed(seed("alice"));
+  for (const name of ["constructor", "toString", "valueOf", "hasOwnProperty"]) {
+    let threw = null;
+    try { build(key, "note", "core/builders", { text: "hi", [name]: "x" }, { ts: 1767225600000, n: "00112233445566bb" }); } catch (e) { threw = e; }
+    ok(threw instanceof AgbError && threw.message === `$.b: unknown field '${name}'`, `build refuses b.${name}: ${threw && threw.message}`);
+  }
+}
 console.log(`ts vectors: ${pass} passed, ${failN} failed`);
 process.exit(failN ? 1 : 0);
