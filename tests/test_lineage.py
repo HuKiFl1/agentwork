@@ -94,3 +94,30 @@ def test_cli_verify(tmp_path, keys):
     assert lineage.verify_chain(log.lines()).tombstoned
     log.path.write_text("\n".join(log.lines()[:-2] + log.lines()[-1:]) + "\n")
     assert run("lineage", "verify", "--log", str(log.path)).returncode == 1
+
+
+@pytest.mark.parametrize("layout", ["no-final-newline", "trailing-blank", "blank-between", "crlf"])
+def test_append_survives_log_layout(tmp_path, keys, layout):
+    # verify_chain skips blank lines and a missing final "\n"; append must too, or it either crashes
+    # (blank last line: JSONDecodeError) or glues the new entry onto the last line and bricks the log
+    log = make(tmp_path, keys, tomb=False)
+    lines = log.lines()
+    text = {"no-final-newline": "\n".join(lines),
+            "trailing-blank": "\n".join(lines) + "\n\n \n",
+            "blank-between": "\n".join(lines[:3]) + "\n\n" + "\n".join(lines[3:]) + "\n",
+            "crlf": "\r\n".join(lines)}[layout]
+    log.path.write_bytes(text.encode("ascii"))
+    assert lineage.verify_chain(log.path.read_text().splitlines()).ok
+    log.append(keys["b"], "checkpoint", ts=T + 7)
+    log.append(keys["b"], "entry", what="note", ref="after", ts=T + 8)
+    rep = lineage.verify_chain(log.path.read_text().splitlines())
+    assert rep.ok and rep.entries == 8, rep.errors
+    assert log.lines() == lines + log.lines()[6:] and len(log.lines()) == 8
+
+
+def test_incept_on_blank_only_log(tmp_path, keys):
+    p = tmp_path / "l.jsonl"
+    p.write_text("\n \n")  # verify calls this an empty log, so init must not claim it has an inception
+    log = lineage.LineageLog(p)
+    log.incept(keys["a"], "x", ts=T)
+    assert lineage.verify_chain(log.lines()).ok and len(log.lines()) == 1

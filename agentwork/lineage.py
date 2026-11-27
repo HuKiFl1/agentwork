@@ -122,7 +122,9 @@ class LineageLog:
         self.path = Path(path)
 
     def lines(self) -> list[str]:
-        return self.path.read_text(encoding="utf-8").splitlines() if self.path.exists() else []
+        # same view as verify_chain: blank lines are skipped, so append and incept never read "" as an entry
+        text = self.path.read_text(encoding="utf-8") if self.path.exists() else ""
+        return [l for l in text.splitlines() if l.strip()]
 
     def state(self) -> ChainReport:
         rep = verify_chain(self.lines())
@@ -132,8 +134,13 @@ class LineageLog:
 
     def _write(self, env: dict) -> dict:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a") as f:
-            f.write(codec.encode(env) + "\n")
+        with self.path.open("ab+") as f:
+            f.seek(0, 2)
+            sep = b""
+            if f.tell():  # a log missing its final newline would get the entry glued onto its last line
+                f.seek(-1, 2)
+                sep = b"" if f.read(1) in (b"\n", b"\r") else b"\n"
+            f.write(sep + (codec.encode(env) + "\n").encode("utf-8"))
         return env
 
     def incept(self, key: didkey.SigningKey, purpose: str, *, name: str | None = None, owner: str | None = None,
