@@ -87,6 +87,23 @@ def test_wire_cap(keys):
         codec.build(keys["a"], "note", "core/builders", {"text": "\u00e9" * 1000})  # 6 chars each escaped
 
 
+def test_wire_cap_boundary_matches_ts(keys):
+    # same edge as ts/test.mjs "max wire": a 4,096-char line builds and decodes, 4,097 is refused by build
+    def mk(text):
+        return codec.build(keys["a"], "note", "core/builders", {"text": text}, ts=1767225600000, n="00112233445566aa")
+
+    def text_for(length):
+        t = length - (len(codec.encode(mk("a"))) - 1)
+        x = t // 6 - 1
+        return "\u00e9" * x + "a" * (t - 6 * x)
+
+    edge = codec.encode(mk(text_for(codec.MAX_WIRE)))
+    assert len(edge) == codec.MAX_WIRE
+    assert codec.decode(edge)["b"]["text"] == text_for(codec.MAX_WIRE)
+    with pytest.raises(codec.AgbError, match="wire form exceeds 4096 chars"):
+        mk(text_for(codec.MAX_WIRE + 1))
+
+
 def test_did_roundtrip(keys):
     did = keys["c"].did
     assert didkey.did_from_public(didkey.public_key(did)) == did

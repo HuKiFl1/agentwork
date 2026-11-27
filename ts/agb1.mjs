@@ -228,6 +228,7 @@ export function build(key, t, room, b, opts = {}) {
   env.cid = computeCid(env);
   env.sig = key.sign(SIG_DOMAIN + env.cid);
   validate(env);
+  if (encode(env).length > MAX_WIRE) throw new AgbError(`wire form exceeds ${MAX_WIRE} chars`);
   return env;
 }
 

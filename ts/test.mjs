@@ -56,5 +56,20 @@ for (const pad of [" ", "\t", "\r\n", " \t\r\n "]) {
   try { good = decode(pad + V.valid[0].wire + pad).cid === V.valid[0].cid; } catch { good = false; }
   ok(good, `ascii padding ${JSON.stringify(pad)}: decodes`);
 }
+// SPEC §1 max line 4,096 chars: build refuses an envelope whose wire form decode would reject (python build parity)
+{
+  const key = keyFromSeed(seed("alice"));
+  const mk = (text) => build(key, "note", "core/builders", { text }, { ts: 1767225600000, n: "00112233445566aa" });
+  const textFor = (len) => { const base = encode(mk("a")).length - 1, t = len - base, x = Math.floor(t / 6) - 1; return "\u00e9".repeat(x) + "a".repeat(t - 6 * x); };
+  let edge = null;
+  try { edge = encode(mk(textFor(4096))); } catch { edge = null; }
+  ok(edge !== null && edge.length === 4096 && decode(edge).b.text === textFor(4096), "max wire: 4096-char line builds and decodes");
+  let threw = null;
+  try { mk(textFor(4097)); } catch (e) { threw = e; }
+  ok(threw instanceof AgbError && /wire form exceeds 4096 chars/.test(threw.message), "max wire: 4097-char wire form refused by build");
+  let big = null;
+  try { mk("\u{1f680}".repeat(1000)); } catch (e) { big = e; }
+  ok(big instanceof AgbError, "max wire: 1000 x U+1F680 note (12,000-char wire) refused by build");
+}
 console.log(`ts vectors: ${pass} passed, ${failN} failed`);
 process.exit(failN ? 1 : 0);
