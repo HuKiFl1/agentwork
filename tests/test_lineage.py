@@ -121,3 +121,28 @@ def test_incept_on_blank_only_log(tmp_path, keys):
     log = lineage.LineageLog(p)
     log.incept(keys["a"], "x", ts=T)
     assert lineage.verify_chain(log.lines()).ok and len(log.lines()) == 1
+
+
+@pytest.mark.parametrize("skew_ms", [1500, 60_000])
+def test_append_default_ts_survives_clock_behind_last_entry(tmp_path, keys, skew_ms):
+    # a restarted agent whose clock reads behind the last entry (host clock skew, NTP step, or an
+    # entry written by another machine) must still append with no explicit ts: the entry takes
+    # max(now, last ts) so ts stays non-decreasing instead of "timestamp goes backwards" forever
+    import time
+    ahead = int(time.time() * 1000) + skew_ms
+    log = lineage.LineageLog(tmp_path / "l.jsonl")
+    log.incept(keys["a"], "x", ts=ahead)
+    log.append(keys["a"], "entry", what="note", ref="after-restart")
+    log.append(keys["a"], "checkpoint")
+    rep = lineage.verify_chain(log.lines())
+    assert rep.ok and rep.entries == 3, rep.errors
+    ts = [json.loads(l[len(codec.PREFIX):])["ts"] for l in log.lines()]
+    assert ts[1] >= ahead and ts[2] >= ts[1]
+
+
+def test_append_explicit_backwards_ts_still_refused(tmp_path, keys):
+    log = lineage.LineageLog(tmp_path / "l.jsonl")
+    log.incept(keys["a"], "x", ts=T)
+    with pytest.raises(ValueError, match="timestamp goes backwards"):
+        log.append(keys["a"], "entry", what="note", ref="r", ts=T - 1)
+    assert len(log.lines()) == 1

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -165,7 +166,10 @@ class LineageLog:
         if reserved:  # chain fields are set here; letting --fields override them would write an unverifiable entry
             raise ValueError(f"field(s) {', '.join(reserved)} are set by the log, not by the caller")
         lines = self.lines()
-        prev = json.loads(lines[-1][len(codec.PREFIX):])["cid"]
+        last = json.loads(lines[-1][len(codec.PREFIX):])
+        prev = last["cid"]
+        if ts is None:  # a clock behind the last entry (skew, restart elsewhere) must not brick appends
+            ts = max(int(time.time() * 1000), last["ts"])
         b = {"kind": kind, "seq": st.entries, "lin": st.lin, "prev": prev, **fields}
         if kind == "checkpoint" and "root" not in b:
             cids = [json.loads(l[len(codec.PREFIX):])["cid"] for l in lines]
