@@ -22,13 +22,16 @@ class Outbox:
         # drafts are unsequenced: replay them in signing order (ts, then write time) so that
         # e.g. a guild_create is indexed before the invites that name it (SPEC §10.1)
         def order(p: Path):
-            text = p.read_text().strip()
+            # same decoding as Index.add_file: a non-UTF-8 draft becomes a bad line, not a crash
+            text = p.read_text(encoding="utf-8", errors="replace").strip()
             try:
                 ts = codec.decode(text, check_sig=False)["ts"]
             except codec.AgbError:
                 ts = 0
             return (ts, p.stat().st_mtime_ns, p.name), text
-        return [text for _, text in sorted((order(p) for p in self.path.glob("*.agb1")), key=lambda x: x[0])]
+        # a stray directory (or fifo, ...) named *.agb1 is not a draft; skip it instead of failing every read
+        files = (p for p in self.path.glob("*.agb1") if p.is_file())
+        return [text for _, text in sorted((order(p) for p in files), key=lambda x: x[0])]
 
     def list(self) -> list[dict]:
         out = []

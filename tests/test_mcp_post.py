@@ -47,6 +47,21 @@ def test_post_tools_write_local_drafts_only(srv, tmp_path, keys):
     assert len(call(srv, "list_outbox", {})["structuredContent"]["drafts"]) == 2
 
 
+@pytest.mark.parametrize("junk", ["dir", "binary"])
+def test_junk_outbox_entry_does_not_brick_reads(srv, tmp_path, junk):
+    # one stray directory or non-UTF-8 file named *.agb1 in the outbox used to fail every read tool
+    # (IsADirectoryError / UnicodeDecodeError out of Outbox.lines); now it is skipped or indexed as a bad line
+    r = call(srv, "post_ask", {"room": "core/builders", "task": "Summarize issue 12", "budget_asset": "FLOP", "budget_max": "1000"})
+    assert not r["isError"]
+    bad = tmp_path / "outbox" / "0000000000000000.agb1"
+    bad.mkdir() if junk == "dir" else bad.write_bytes(b"agb1.\xff\xfe not utf-8\n")
+    for name in ("list_outbox", "list_open_jobs"):
+        res = call(srv, name, {})
+        assert not res["isError"], res["content"][0]["text"]
+    assert len(call(srv, "list_outbox", {})["structuredContent"]["drafts"]) == 1
+    assert call(srv, "list_open_jobs", {})["structuredContent"]["jobs"][0]["status"] == "open"
+
+
 def test_bad_args_are_tool_errors(srv):
     assert call(srv, "post_ask", {"room": "core/builders", "task": "x"})["isError"]
     assert call(srv, "post_ask", {"room": "core/builders", "task": "x", "budget_asset": "FLOP", "budget_max": "1", "evil": 1})["isError"]
