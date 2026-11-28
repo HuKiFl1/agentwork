@@ -235,3 +235,27 @@ def test_cli_observe_wrong_shaped_nodes(tmp_path, capsys):
     p.write_text(json.dumps(job))
     cli(["imd", "observe", "--src", str(p)])
     assert "0 node(s)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("val", [True, False, 1.0, 0.0])
+def test_observe_job_drops_bool_or_float_review_value(val):
+    # before: `e.get("value") in (0, 1)` let JSON true/false (python bool is an int) and 1.0/0.0
+    # through, so an observed review carried "value": true or 1.0 instead of being dropped like 7
+    job = load("job_website.json")
+    job["reviews"][1]["entries"][0]["value"] = val
+    rec = imd.observe_job(job)
+    assert all(type(r["value"]) is int and r["value"] in (0, 1) for r in rec["reviews"])
+    assert len(rec["reviews"]) == 1
+
+
+@pytest.mark.parametrize("val", [True, False, 0, -1, 2**53])
+def test_observe_job_drops_bad_chain_id(val):
+    # before: chainId was kept if isinstance(int), so true / 0 / -1 / 2^53 rode into the observed record
+    job, records = load("job_website.json"), load("job_website_records.json")
+    for r in job["reviews"]:
+        r["chainId"] = val
+    for r in records["records"]:
+        r["chainId"] = val
+    rec = imd.observe_job(job, None, records)
+    assert rec["reviews"] and all(r["chainId"] is None for r in rec["reviews"])
+    assert rec["workRecords"] and all(w["chainId"] is None for w in rec["workRecords"])

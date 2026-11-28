@@ -90,6 +90,10 @@ def did_from_device_key(device_key: str) -> str:
     return didkey.did_from_public(bytes.fromhex(device_key))
 
 
+def _chain(v) -> int | None:
+    return v if type(v) is int and 0 < v <= codec.MAX_SAFE_INT else None
+
+
 def _seat(v) -> dict | None:
     if not isinstance(v, dict):
         return None
@@ -131,16 +135,16 @@ def observe_job(job: dict, result: dict | None = None, records: dict | None = No
         if not isinstance(r, dict) or not _s(r.get("txHash"), _TX):
             continue
         for e in _list(r.get("entries")):
-            if isinstance(e, dict) and _s(e.get("agentId"), _DEC) and e.get("value") in (0, 1):
+            if isinstance(e, dict) and _s(e.get("agentId"), _DEC) and type(e.get("value")) is int and e["value"] in (0, 1):
                 reviews.append({"agentId": e["agentId"], "node": _s(e.get("nodeKey"), _KEY), "value": e["value"],
-                                "role": _s(e.get("role"), _WORD), "chainId": r.get("chainId") if isinstance(r.get("chainId"), int) else None,
+                                "role": _s(e.get("role"), _WORD), "chainId": _chain(r.get("chainId")),
                                 "txHash": r["txHash"].lower()})
     rec["reviews"] = reviews
     recs = []
     for r in _list(_dict(records).get("records")):
         if isinstance(r, dict) and _s(r.get("txHash"), _TX) and _s(r.get("hash"), _HEX64):
             recs.append({"workRecordHash": r["hash"], "registry": (_s(r.get("registry"), _ADDR) or "").lower() or None,
-                         "chainId": r.get("chainId") if isinstance(r.get("chainId"), int) else None,
+                         "chainId": _chain(r.get("chainId")),
                          "txHash": r["txHash"].lower(), "status": _s(r.get("status"), _WORD)})
     rec["workRecords"] = recs
     d = _dict(result).get("delivery") or job.get("delivery") or {}
