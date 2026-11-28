@@ -170,3 +170,28 @@ def test_lineage_malformed_revocation_does_not_mask_valid_one(tmp_path, keys):
     rv = keylink.make_revocation(link, by="did", key=k, issued=T + 2, nonce="00000000000000bc")
     got = keylink.active_link(log.lines(), [link], [None, {"revoke": "x"}, rv])
     assert got["active"] is None and got["reason"] == "revoked"
+
+
+@pytest.mark.parametrize("kw", [{"issued": True}, {"issued": True, "expires": T}, {"expires": True}, {"issued": False}],
+                         ids=["issued-true", "issued-true-expires", "expires-true", "issued-false"])
+def test_record_bool_timestamps_refused(keys, kw):
+    # JSON true is not Unix ms: a link signed over {"issued": true} used to verify (python bool is an int)
+    k = keys["a"]
+    r = _rec(k, **kw)
+    with pytest.raises(keylink.KeylinkError):
+        keylink.check_record(r)
+    cid = keylink.record_cid(r)
+    res = keylink.verify({"record": r, "sigs": {"did": k.sign(keylink.sig_message("did", cid))}})
+    assert not res.ok and res.errors and "must be" in res.errors[0]
+
+
+def test_revocation_bool_issued_refused(keys):
+    k = keys["a"]
+    link = keylink.make_doc(_rec(k), did_key=k)
+    rv = {"v": keylink.FORMAT_REVOKE, "link": keylink.record_cid(link["record"]), "issued": True, "nonce": "00000000000000cd"}
+    with pytest.raises(keylink.KeylinkError):
+        keylink.check_revocation(rv)
+    rcid = keylink.revocation_cid(rv)
+    sig = k.sign(keylink.DOMAIN + b"sig|did|" + rcid.encode("ascii"))
+    res = keylink.verify_revocation({"revoke": rv, "by": "did", "sig": sig}, link)
+    assert not res.ok and res.errors == ["issued must be Unix ms"]
