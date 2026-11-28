@@ -31,6 +31,8 @@ attestation majority drops a receipt the same way. Both the original and the cor
 stay in the log, so the history shows what was claimed and what replaced it. A payer can
 only ever move one counterparty's share, which `cap_frac` already bounds.
 
+Receipts, attestations and flags dated after `now_ms` are not applied yet (as-of semantics).
+
 Everything is recomputable by anyone from the same log; parameters are explicit.
 """
 from __future__ import annotations
@@ -124,7 +126,7 @@ receipt_tips = _receipt_tips  # public: the indexer uses the same chain rule for
 def _qualifying_receipts(idx: dict[str, dict], now_ms: int, p: Params, attester_ok) -> list[dict]:
     attests: dict[str, list[dict]] = defaultdict(list)
     for m in idx.values():
-        if m["t"] == "attest":
+        if m["t"] == "attest" and m["ts"] <= now_ms:   # like receipts: not signed yet as of now
             attests[m["ref"]].append(m)
     current = _receipt_tips(idx, now_ms)
     out = []
@@ -202,7 +204,7 @@ def compute(messages: Iterable[dict], now_ms: int, params: Params | None = None)
     # flags: only distinct flaggers with pass-1 score > 0 count (empty sybil DIDs can't grief)
     flaggers: dict[str, set] = defaultdict(set)
     for m in idx.values():
-        if m["t"] == "flag" and m["b"]["reason"] in ("spam", "scam", "abuse", "injection"):
+        if m["t"] == "flag" and m["ts"] <= now_ms and m["b"]["reason"] in ("spam", "scam", "abuse", "injection"):
             target = idx.get(m["ref"])
             if target and target["from"] != m["from"] and pass1.get(m["from"], Rep("")).score > 0:
                 flaggers[target["from"]].add(m["from"])

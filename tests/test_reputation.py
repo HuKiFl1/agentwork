@@ -128,13 +128,13 @@ def test_flags_only_from_reputable(keys):
     for i, p in enumerate(payers):
         rc = w.job(p, keys["b"], attesters=[keys["c"]], rail_ref=f"x{i}")
     base = score(w.scores(), keys["b"])
-    note = codec.build(keys["b"], "note", R, {"text": "hi"})
+    note = codec.build(keys["b"], "note", R, {"text": "hi"}, ts=w.tick())
     w.msgs.append(note)
     for _ in range(5):
-        w.msgs.append(codec.build(SigningKey.generate(), "flag", R, {"reason": "scam"}, ref=note["cid"]))
+        w.msgs.append(codec.build(SigningKey.generate(), "flag", R, {"reason": "scam"}, ref=note["cid"], ts=w.tick()))
     assert math.isclose(score(w.scores(), keys["b"]), base)
     w.job(keys["a"], keys["r"], attesters=[keys["c"]], rail_ref="rr")      # r becomes reputable
-    w.msgs.append(codec.build(keys["r"], "flag", R, {"reason": "scam"}, ref=note["cid"]))
+    w.msgs.append(codec.build(keys["r"], "flag", R, {"reason": "scam"}, ref=note["cid"], ts=w.tick()))
     reps = w.scores()
     assert math.isclose(score(reps, keys["b"]), base * 0.9) and reps[keys["b"].did].flags == 1
 
@@ -221,3 +221,27 @@ def test_correction_naming_stale_receipt_is_ignored(keys):
     before = score(w.scores(), keys["b"])
     _correct(w, keys["a"], keys["b"], rc, "refunded", dt=5000)  # names the first receipt, not the tip
     assert score(w.scores(), keys["b"]) == before > 0
+
+
+def test_attest_dated_after_now_not_counted_yet(keys):
+    # like a future-dated correction: evidence signed after `now` is not part of the as-of-now score
+    w = World(); rc = w.job(keys["a"], keys["b"])
+    w.msgs.append(codec.build(keys["c"], "attest", R, {"verdict": "valid", "method": "rerun"}, ref=rc["cid"], ts=NOW + DAY))
+    assert score(w.scores(), keys["b"]) == 0
+    w2 = World(); rc2 = w2.job(keys["a"], keys["b"], attesters=[keys["c"]])
+    before = score(w2.scores(), keys["b"])
+    w2.msgs.append(codec.build(keys["d"], "attest", R, {"verdict": "invalid", "method": "rerun"}, ref=rc2["cid"], ts=NOW + DAY))
+    assert score(w2.scores(), keys["b"]) == before > 0
+
+
+def test_flag_dated_after_now_not_applied_yet(keys):
+    w = World()
+    for i in range(3):
+        w.job(SigningKey.generate(), keys["b"], attesters=[keys["c"]], rail_ref=f"x{i}")
+    w.job(keys["a"], keys["r"], attesters=[keys["c"]], rail_ref="rr")      # r is reputable
+    note = codec.build(keys["b"], "note", R, {"text": "hi"}, ts=w.tick())
+    w.msgs.append(note)
+    base = score(w.scores(), keys["b"])
+    w.msgs.append(codec.build(keys["r"], "flag", R, {"reason": "scam"}, ref=note["cid"], ts=NOW + DAY))
+    reps = w.scores()
+    assert score(reps, keys["b"]) == base > 0 and reps[keys["b"].did].flags == 0
