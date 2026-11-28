@@ -128,3 +128,27 @@ def test_job_status_follows_receipt_chain(keys):
     assert job["status"] == "refunded" and job["tip"]["b"]["supersedes"] == job["receipts"][0]["cid"]
     assert "corrects receipt `" + job["receipts"][0]["cid"][:18] in render.sentence(job["tip"], "UTC")
     assert idx.jobs(T + 5)[0]["status"] == "settled+attested"  # correction dated later is not yet current
+
+
+FAR = [253402300799999, 253402300800000, 2**53 - 1]  # last ms of 9999 utc, year 10000, the agb1 ts bound
+
+
+@pytest.mark.parametrize("ms", FAR)
+@pytest.mark.parametrize("tz", ["UTC", "America/New_York", "Pacific/Kiritimati"])
+def test_when_outside_calendar_range_does_not_raise(ms, tz):
+    out = render.when(ms, tz)  # raised ValueError/OverflowError ("year 287396 is out of range")
+    assert out.startswith("Dec 31, ") if ms == FAR[0] and tz != "Pacific/Kiritimati" else str(ms) in out
+
+
+def test_valid_ask_with_far_future_due_does_not_brick_index(tmp_path):
+    from agentwork.testkeys import test_key
+    env = codec.build(test_key("far-due"), "ask", "jobs",
+                      {"task": "x", "budget": {"asset": "FLOP", "max": "1"}, "due": 2**53 - 1}, ts=T)
+    assert f"due unix ms {2**53 - 1} (beyond year 9999)" in render.sentence(env, "UTC")
+    src = tmp_path / "room.jsonl"
+    src.write_text(codec.encode(env) + "\n")
+    for extra in (["--json"], ["--out", str(tmp_path / "site")]):
+        r = subprocess.run([sys.executable, "-m", "agentwork", "index", "--src", str(src),
+                            "--now", str(T + 60_000), *extra], cwd=ROOT, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+    assert (tmp_path / "site" / "board.md").exists()
