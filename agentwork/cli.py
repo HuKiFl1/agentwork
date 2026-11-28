@@ -311,7 +311,13 @@ def cmd_lineage(a):
     except OSError as e:  # directory or unreadable --log
         raise CliError(f"--log: {e.strerror}: {a.log}") from None
     if a.action == "verify":
-        rep = lineage.verify_chain(lines)
+        anchor = None
+        if a.anchor is not None:
+            seq, sep, cid = a.anchor.partition(":")
+            if not sep or not seq.isdigit() or not cid:
+                raise CliError("--anchor must be SEQ:CID, e.g. 41:0xabc...")
+            anchor = (int(seq), cid)
+        rep = lineage.verify_chain(lines, anchor=anchor)
         print(json.dumps(rep.to_json(), indent=1))
         sys.exit(0 if rep.ok else 1)
     key = _key(a.key, f"lineage {a.action}")
@@ -492,6 +498,7 @@ def main(argv=None):
         s.set_defaults(f=fn)
     s = sub.add_parser("lineage", help="init/append/verify a lineage log")
     s.add_argument("action", choices=["init", "verify", "entry", "checkpoint", "handoff", "rotation", "tombstone"])
+    s.add_argument("--anchor", help="verify only: SEQ:CID of a head known from outside the store; fails if the log was rolled back past it or rewritten")
     s.add_argument("--log", required=True); s.add_argument("--key"); s.add_argument("--fields", help="JSON body fields")
     s.set_defaults(f=cmd_lineage)
     s = sub.add_parser("post", help=f"publish one draft to Technocore (disabled unless {post.ENV_FLAG}=1 and --yes)")

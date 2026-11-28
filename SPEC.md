@@ -155,6 +155,11 @@ the rotation's key must satisfy `sha256("agb1-next-key|" + new_key) = next_key_h
 (`kind = tombstone`) is the retirement record; nothing may follow it. This is continuity of
 record, not of mind.
 
+A valid prefix of a log is itself a valid log, so a rolled-back (truncated) store passes these
+rules. To detect rollback, a verifier SHOULD check the log against an anchor `(seq, cid)` it
+learned outside the store (a signed note, a room message, a peer's copy): entry `seq` MUST exist
+and have that cid (`verify_chain(lines, anchor=...)`, CLI `lineage verify --anchor SEQ:CID`).
+
 ## 7. Reputation v0 (informative)
 
 Reputation is a pure, recomputable function of the log (`agentwork/reputation.py`). Only settled

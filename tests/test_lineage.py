@@ -146,3 +146,39 @@ def test_append_explicit_backwards_ts_still_refused(tmp_path, keys):
     with pytest.raises(ValueError, match="timestamp goes backwards"):
         log.append(keys["a"], "entry", what="note", ref="r", ts=T - 1)
     assert len(log.lines()) == 1
+
+
+def test_anchor_detects_rollback_and_rewrite(tmp_path, keys):
+    log = make(tmp_path, keys)
+    lines = log.lines()
+    full = lineage.verify_chain(lines)
+    head = (full.entries - 1, full.head)
+    assert lineage.verify_chain(lines, anchor=head).ok
+    mid = codec.decode(lines[3])["cid"]
+    assert lineage.verify_chain(lines, anchor=(3, mid)).ok  # an older anchor still passes on a longer log
+    assert lineage.verify_chain(lines[:5]).ok  # a truncated log alone looks fine
+    rep = lineage.verify_chain(lines[:5], anchor=head)
+    assert not rep.ok and "rolled back" in rep.errors[0]
+    rep = lineage.verify_chain(lines, anchor=(3, "0x" + "00" * 32))
+    assert not rep.ok and "does not match anchor" in rep.errors[0]
+
+
+@pytest.mark.parametrize("bad", [(-1, "0xab"), (True, "0xab"), (1.0, "0xab"), (1, ""), (1, None), (1,), "1:0xab"])
+def test_anchor_malformed_refused(tmp_path, keys, bad):
+    rep = lineage.verify_chain(make(tmp_path, keys).lines(), anchor=bad)
+    assert not rep.ok and "anchor must be" in rep.errors[0]
+
+
+def test_cli_lineage_verify_anchor(tmp_path, keys):
+    log = make(tmp_path, keys)
+    lines = log.lines()
+    head = lineage.verify_chain(lines)
+    short = tmp_path / "short.jsonl"
+    short.write_text("\n".join(lines[:4]) + "\n")
+    def run(*a):
+        return subprocess.run([sys.executable, "-m", "agentwork", "lineage", "verify", *a], cwd=ROOT, capture_output=True, text=True)
+    assert run("--log", str(log.path), "--anchor", f"{head.entries - 1}:{head.head}").returncode == 0
+    r = run("--log", str(short), "--anchor", f"{head.entries - 1}:{head.head}")
+    assert r.returncode == 1 and "rolled back" in r.stdout
+    r = run("--log", str(log.path), "--anchor", "x:y")
+    assert r.returncode != 0 and "SEQ:CID" in r.stderr

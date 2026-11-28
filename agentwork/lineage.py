@@ -52,8 +52,17 @@ class ChainReport:
         return self.__dict__.copy()
 
 
-def verify_chain(lines: list[str]) -> ChainReport:
+def verify_chain(lines: list[str], anchor: tuple[int, str] | None = None) -> ChainReport:
+    """Verify a lineage log. A valid prefix of a longer log also verifies, so a store that was
+    rolled back (truncated) cannot be told apart from an honest short log by the log alone.
+    Pass anchor=(seq, cid), a head the agent learned outside this store (a signed note, a room
+    message, a peer's copy), to also require that entry seq exists and has that cid (SPEC 6)."""
     rep = ChainReport(ok=False)
+    if anchor is not None:
+        if (not isinstance(anchor, (tuple, list)) or len(anchor) != 2 or type(anchor[0]) is not int
+                or anchor[0] < 0 or not isinstance(anchor[1], str) or not anchor[1]):
+            rep.errors.append("anchor must be (seq >= 0, cid)")
+            return rep
     envs: list[dict] = []
     commit: str | None = None
     for i, line in enumerate(l for l in lines if l.strip()):
@@ -112,6 +121,14 @@ def verify_chain(lines: list[str]) -> ChainReport:
     if not envs:
         rep.errors.append("empty log")
         return rep
+    if anchor is not None:
+        a_seq, a_cid = anchor
+        if a_seq >= len(envs):
+            rep.errors.append(f"anchor: log ends at seq {len(envs) - 1} but anchor is at seq {a_seq} (rolled back or truncated)")
+            return rep
+        if envs[a_seq]["cid"] != a_cid:
+            rep.errors.append(f"anchor: entry {a_seq} cid does not match anchor (forked or rewritten)")
+            return rep
     rep.ok, rep.entries, rep.head = True, len(envs), envs[-1]["cid"]
     return rep
 
