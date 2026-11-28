@@ -34,19 +34,22 @@ export function handleSkeleton(name) {
 // Reserved handles (SPEC §10.3), same data file and rules as agentwork/reserved.py.
 const lightFold = (n) => [...n.toLowerCase()].map((c) => (c in FOLD ? FOLD[c] : c)).join("");
 let RES = null;
+const RES_SECTIONS = ["system", "sacred", "blasphemy", "insult", "obscene", "obscene_exact", "slur", "slur_exact", "affix_prefix", "affix_suffix"];
 export function loadReserved(text = readFileSync(new URL("../agentwork/reserved_handles.txt", import.meta.url), "utf8")) {
   const d = {}; let cur = null;
   for (const raw of text.split("\n")) {
     const line = raw.split("#")[0].trim().toLowerCase();
     if (!line) continue;
     const m = /^\[([a-z_]+)\]$/.exec(line);
-    if (m) { cur = m[1]; d[cur] = d[cur] || []; continue; }
+    // Unknown sections are refused like python reserved.parse: a typo ([slurs]) would otherwise protect nothing,
+    // and [constructor] / [__proto__] hit Object.prototype and crashed with a TypeError instead of an AgbError.
+    if (m) { cur = m[1]; if (!RES_SECTIONS.includes(cur)) throw new AgbError(`unknown section [${cur}]`); d[cur] ??= []; continue; }
     if (!cur || !/^[a-z0-9_-]+$/.test(line)) throw new AgbError(`bad reserved-list line ${raw}`);
     d[cur].push(line);
   }
   const sk = {}, lf = {};
   for (const [k, v] of Object.entries(d)) { sk[k] = new Set(v.map(handleSkeleton)); lf[k] = [...new Set(v.map(lightFold))]; }
-  for (const k of ["system", "sacred", "blasphemy", "insult", "obscene", "obscene_exact", "slur", "slur_exact", "affix_prefix", "affix_suffix"]) { sk[k] ??= new Set(); lf[k] ??= []; }
+  for (const k of RES_SECTIONS) { sk[k] ??= new Set(); lf[k] ??= []; }
   RES = { sk, lf };
   return RES;
 }

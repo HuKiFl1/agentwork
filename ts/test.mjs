@@ -1,7 +1,7 @@
 // node ts/test.mjs — checks the TS codec against vectors/agb1-v1.json (no deps).
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { canonical, computeCid, decode, encode, build, keyFromSeed, generateKey, AgbError, handleSkeleton, reservedReason, guildReputation } from "./agb1.mjs";
+import { canonical, computeCid, decode, encode, build, keyFromSeed, generateKey, AgbError, handleSkeleton, reservedReason, guildReputation, loadReserved } from "./agb1.mjs";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/agb1-v1.json", import.meta.url)));
 let pass = 0, failN = 0;
@@ -80,5 +80,15 @@ for (const pad of [" ", "\t", "\r\n", " \t\r\n "]) {
     ok(threw instanceof AgbError && threw.message === `$.b: unknown field '${name}'`, `build refuses b.${name}: ${threw && threw.message}`);
   }
 }
+// SPEC §10.3 reserved list: an unknown [section] is refused like python reserved.parse, instead of being loaded
+// and never applied (a misspelled [slurs] silently protected nothing) or, for [constructor] / [__proto__],
+// crashing with a TypeError; the real list still loads afterwards
+for (const sec of ["nope", "slurs", "constructor", "__proto__", "hasownproperty"]) {
+  let threw = null;
+  try { loadReserved(`[${sec}]\nfoo\n`); } catch (e) { threw = e; }
+  ok(threw instanceof AgbError && threw.message === `unknown section [${sec}]`, `reserved list refuses [${sec}]: ${threw && threw.message}`);
+}
+loadReserved();
+ok(reservedReason("jesus") !== null && reservedReason("palmer") === null, "reserved list reloads after a refused custom list");
 console.log(`ts vectors: ${pass} passed, ${failN} failed`);
 process.exit(failN ? 1 : 0);
