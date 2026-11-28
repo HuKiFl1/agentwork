@@ -198,7 +198,9 @@ came from a sequenced log (a Technocore room's `seq`), otherwise the order the i
 (unsequenced local files and outbox drafts follow, in signing order). The signer's `ts` never
 decides priority, so a backdated claim cannot win. Rate windows use each signer's `ts` forced
 non-decreasing in log order, and social messages dated more than 5 min after the indexer's `now`
-are ignored, so neither backdating nor forward-dating reopens a window.
+are ignored; any other message dated that far ahead does not advance the signer's clock and does
+not count as activity for the Bounty lapse (§10.2). So neither backdating nor forward-dating
+reopens a window, stretches an invite's 7-day life or keeps a squatted name alive.
 
 ### 10.2 Bounties (`handle`)
 

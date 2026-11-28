@@ -16,6 +16,8 @@ Anti-abuse (all parameters explicit, apps may publish others):
 
 Rate windows use each signer's clock forced non-decreasing in log order (backdating does not
 reopen a window), and social messages dated more than `max_future_ms` past `now` are ignored.
+Any other message dated that far ahead neither advances the signer's clock nor counts as activity
+for the handle lapse.
 """
 from __future__ import annotations
 
@@ -171,11 +173,13 @@ def compute(messages: Iterable[dict], now_ms: int, order_key: Callable[[dict], t
     for m in msgs:
         t, b, me = m["t"], m["b"], m["from"]
         eff = max(m["ts"], clock.get(me, 0))
-        if t in SOCIAL and m["ts"] > now_ms + p.max_future_ms:
+        future = m["ts"] > now_ms + p.max_future_ms
+        if t in SOCIAL and future:
             ign(m, "future-dated")
             continue
-        clock[me] = eff
-        last_seen[me] = eff
+        if not future:      # a forward-dated ask/note must not move the signer's clock or keep a handle alive
+            clock[me] = eff
+            last_seen[me] = eff
         if t in ("ask", "offer", "claim") and "guild" in b:
             g = soc.guilds.get(b["guild"])
             soc.party[m["cid"]] = b["guild"] if g and not g.disbanded and me in g.members else None
