@@ -195,3 +195,22 @@ def test_revocation_bool_issued_refused(keys):
     sig = k.sign(keylink.DOMAIN + b"sig|did|" + rcid.encode("ascii"))
     res = keylink.verify_revocation({"revoke": rv, "by": "did", "sig": sig}, link)
     assert not res.ok and res.errors == ["issued must be Unix ms"]
+
+
+def test_lineage_rollback_resolves_older_link_unless_anchored():
+    L = VEC["lineage"]
+    lines = [l for l in L["lines"] if l.strip()]
+    full = lineage.verify_chain(lines)
+    head = (full.entries - 1, full.head)
+    latest = keylink.active_link(lines, L["links"], now_ms=T + 1000, anchor=head)
+    assert latest == L["active"]
+    # find the newest prefix that still resolves to a different (older) link
+    older = None
+    for n in range(len(lines) - 1, 0, -1):
+        got = keylink.active_link(lines[:n], L["links"], now_ms=T + 1000)
+        if got.get("ok") and got.get("active") and got["active"] != latest["active"]:
+            older = n
+            break
+    assert older is not None  # the vector has a pre-rotation link, so rollback changes the answer
+    got = keylink.active_link(lines[:older], L["links"], now_ms=T + 1000, anchor=head)
+    assert got["ok"] is False and "rolled back" in got["error"]

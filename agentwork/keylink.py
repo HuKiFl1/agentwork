@@ -344,11 +344,14 @@ def lineage_ref(cid: str) -> str:
     return LINEAGE_REF + cid
 
 
-def active_link(lineage_lines: list[str], links: list[dict], revocations: list[dict] = (), now_ms: int | None = None) -> dict:
+def active_link(lineage_lines: list[str], links: list[dict], revocations: list[dict] = (), now_ms: int | None = None,
+                anchor: tuple[int, str] | None = None) -> dict:
     """The lineage's current link: the LAST lineage `entry` with ref "keylink:<cid>" whose link verifies,
     whose did is the key that signed that lineage entry, and that no valid revocation withdraws.
-    Order comes from the hash-linked lineage, never from record timestamps."""
-    rep = lineage.verify_chain(lineage_lines)
+    Order comes from the hash-linked lineage, never from record timestamps. A rolled-back lineage is a
+    valid prefix and would resolve to an older link; pass anchor=(seq, cid) of a head known from
+    outside the store to refuse that (see lineage.verify_chain)."""
+    rep = lineage.verify_chain(lineage_lines, anchor=anchor)
     if not rep.ok:
         return {"ok": False, "error": "lineage does not verify: " + "; ".join(rep.errors)}
     by_cid = {}

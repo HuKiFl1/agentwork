@@ -155,6 +155,8 @@ Resolution (`keylink.active_link`): verify the lineage chain, then take the **la
 revocation withdraws it or the lineage is tombstoned. Order comes from the hash-linked lineage, never
 from `issued`, so a backdated record can't win. Link and revocation documents are untrusted input:
 one that is malformed or doesn't verify is ignored, never an error.
+A lineage store rolled back past the newest link entry is still a valid chain and would resolve to
+an older link; pass `anchor=(seq, cid)` (a head learned outside the store) to refuse it.
 
 Key rotation: lineage `rotation` (old key, matching `next_key_hash`) → the new key signs a new link
 (`prev` = old cid, new Path A account) → `entry` anchors it. FLOP funds don't follow automatically.
