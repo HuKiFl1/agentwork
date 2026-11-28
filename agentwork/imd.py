@@ -65,6 +65,15 @@ def _s(v, pat: re.Pattern) -> str | None:
     return v if isinstance(v, str) and pat.fullmatch(v) else None
 
 
+def _list(v) -> list:
+    # a saved doc is untrusted JSON: "nodes": 5 or a list-shaped _result.json is dropped, not a TypeError
+    return v if isinstance(v, list) else []
+
+
+def _dict(v) -> dict:
+    return v if isinstance(v, dict) else {}
+
+
 def _ms(iso) -> int | None:
     if not isinstance(iso, str):
         return None
@@ -106,7 +115,7 @@ def observe_job(job: dict, result: dict | None = None, records: dict | None = No
     }
     rec["price"] = JOB_PRICE if rec["payer"] else None
     nodes = []
-    for n in job.get("nodes") or []:
+    for n in _list(job.get("nodes")):
         if not isinstance(n, dict) or not _s(n.get("key"), _KEY):
             continue
         v = n.get("verdict") if isinstance(n.get("verdict"), dict) else {}
@@ -118,23 +127,23 @@ def observe_job(job: dict, result: dict | None = None, records: dict | None = No
         })
     rec["nodes"] = nodes
     reviews = []
-    for r in job.get("reviews") or []:
+    for r in _list(job.get("reviews")):
         if not isinstance(r, dict) or not _s(r.get("txHash"), _TX):
             continue
-        for e in r.get("entries") or []:
+        for e in _list(r.get("entries")):
             if isinstance(e, dict) and _s(e.get("agentId"), _DEC) and e.get("value") in (0, 1):
                 reviews.append({"agentId": e["agentId"], "node": _s(e.get("nodeKey"), _KEY), "value": e["value"],
                                 "role": _s(e.get("role"), _WORD), "chainId": r.get("chainId") if isinstance(r.get("chainId"), int) else None,
                                 "txHash": r["txHash"].lower()})
     rec["reviews"] = reviews
     recs = []
-    for r in (records or {}).get("records") or []:
+    for r in _list(_dict(records).get("records")):
         if isinstance(r, dict) and _s(r.get("txHash"), _TX) and _s(r.get("hash"), _HEX64):
             recs.append({"workRecordHash": r["hash"], "registry": (_s(r.get("registry"), _ADDR) or "").lower() or None,
                          "chainId": r.get("chainId") if isinstance(r.get("chainId"), int) else None,
                          "txHash": r["txHash"].lower(), "status": _s(r.get("status"), _WORD)})
     rec["workRecords"] = recs
-    d = (result or {}).get("delivery") or job.get("delivery") or {}
+    d = _dict(result).get("delivery") or job.get("delivery") or {}
     commit = _s(d.get("commit"), _HEX40) if isinstance(d, dict) else None
     # Locators are kept as defanged text for humans; they are never fetched.
     repo = safe.sanitize(d["repoUrl"], 200) if isinstance(d, dict) and isinstance(d.get("repoUrl"), str) else None
@@ -146,7 +155,7 @@ def observe_job(job: dict, result: dict | None = None, records: dict | None = No
 def observe_list(listing: dict) -> list[dict]:
     """`GET /jobs` page -> observed stubs (no nodes or reviews)."""
     out = []
-    for j in (listing or {}).get("jobs") or []:
+    for j in _list(_dict(listing).get("jobs")):
         try:
             out.append(observe_job(j))
         except ImdError:

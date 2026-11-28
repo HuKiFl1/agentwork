@@ -195,3 +195,43 @@ def test_observe_job_drops_trailing_newline_values():
 def test_device_key_with_trailing_newline_is_refused():
     with pytest.raises(imd.ImdError):
         imd.did_from_device_key("ab" * 32 + "\n")
+
+
+@pytest.mark.parametrize("where,val", [
+    ("nodes", 5), ("nodes", True), ("nodes", "abc"), ("reviews", 3), ("entries", 7),
+    ("result", [1]), ("result", "x"), ("records", [1]), ("records", {"records": 5}), ("records", "x"),
+])
+def test_observe_job_ignores_wrong_shaped_containers(where, val):
+    # before: a saved public job doc with "nodes": 5 (or a list-shaped _result.json, "records": 5, ...)
+    # raised TypeError/AttributeError out of observe_job, a traceback from `agentwork imd observe`
+    # and list_imd_jobs, and one such stub in a /jobs page dropped the whole page
+    job, result, records = load("job_website.json"), load("job_website_result.json"), load("job_website_records.json")
+    if where in ("nodes", "reviews"):
+        job[where] = val
+    elif where == "entries":
+        job["reviews"][0]["entries"] = val
+    elif where == "result":
+        result = val
+    else:
+        records = val
+    rec = imd.observe_job(job, result, records)
+    assert rec["id"] == "imd:job:593d50fd-c801-4ac7-a85a-c4941ad2e101"
+    if where == "nodes":
+        assert rec["nodes"] == [] and rec["accepted"] == 0
+    if where == "reviews":
+        assert rec["reviews"] == []
+    if where == "records":
+        assert rec["workRecords"] == []
+    listing = load("jobs_list.json")
+    if where in ("nodes", "reviews"):
+        listing["jobs"].append(job)
+        assert len(imd.observe_list(listing)) == 6
+
+
+def test_cli_observe_wrong_shaped_nodes(tmp_path, capsys):
+    job = load("job_website.json")
+    job["nodes"] = 5
+    p = tmp_path / "job.json"
+    p.write_text(json.dumps(job))
+    cli(["imd", "observe", "--src", str(p)])
+    assert "0 node(s)" in capsys.readouterr().out
