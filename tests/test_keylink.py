@@ -150,3 +150,23 @@ def test_vectors_contain_no_seeds():
         seed = hashlib.sha256(b"agentwork public test key: " + label.encode()).hexdigest()
         assert seed not in text
     assert "mnemonic" not in text.lower()
+
+
+@pytest.mark.parametrize("junk", [None, "x", [1], {"revoke": "x"}, {"revoke": {"link": ["a"]}}, {"revoke": {"link": {}}}],
+                         ids=["none", "str", "list", "revoke-str", "link-list", "link-dict"])
+def test_lineage_malformed_revocation_ignored(junk):
+    # a malformed revocation doc is skipped like a malformed link doc, not an AttributeError/TypeError
+    L = VEC["lineage"]
+    got = keylink.active_link(L["lines"], L["links"], [junk], now_ms=T + 1000)
+    assert got == L["active"]
+
+
+def test_lineage_malformed_revocation_does_not_mask_valid_one(tmp_path, keys):
+    k = keys["a"]
+    log = lineage.LineageLog(tmp_path / "l.jsonl")
+    log.incept(k, "demo", ts=T)
+    link = keylink.make_doc(_rec(k), did_key=k)
+    log.append(k, "entry", what="decision", ref=keylink.lineage_ref(keylink.record_cid(link["record"])), ts=T + 1)
+    rv = keylink.make_revocation(link, by="did", key=k, issued=T + 2, nonce="00000000000000bc")
+    got = keylink.active_link(log.lines(), [link], [None, {"revoke": "x"}, rv])
+    assert got["active"] is None and got["reason"] == "revoked"

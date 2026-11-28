@@ -351,8 +351,13 @@ def active_link(lineage_lines: list[str], links: list[dict], revocations: list[d
         v = verify(d, now_ms)
         if v.ok:
             by_cid[v.cid] = (d, v)
-    revoked = {d["revoke"]["link"] for d in revocations
-               if d.get("revoke", {}).get("link") in by_cid and verify_revocation(d, by_cid[d["revoke"]["link"]][0]).ok}
+    revoked = set()
+    for d in revocations:
+        # revocation docs are untrusted input, like links: a malformed one is ignored, never a crash
+        rv = d.get("revoke") if isinstance(d, dict) else None
+        link = rv.get("link") if isinstance(rv, dict) else None
+        if isinstance(link, str) and link in by_cid and verify_revocation(d, by_cid[link][0]).ok:
+            revoked.add(link)
     current = None
     for line in (l for l in lineage_lines if l.strip()):
         env = codec.decode(line)
