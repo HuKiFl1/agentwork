@@ -128,3 +128,18 @@ def test_category_with_trailing_newline_is_refused(cat):
     with pytest.raises(ExchangeError, match="category"):
         ex.place("alice", "sell", cat, 1, 100, T0)
     assert ex.events == [] and ex.offers == {}
+
+
+@pytest.mark.parametrize("ts", ["x", None, True, 1.5, -1, 2**53])
+def test_non_integer_ts_is_refused(ts):
+    # place/abort/collect took any ts; a "x" or null ts replayed from --state, then
+    # history (ts // DAY_MS) and guide (now - ts) raised TypeError on the trade it made.
+    ex = Exchange()
+    with pytest.raises(ExchangeError, match="ts must be an integer"):
+        ex.place("a", "sell", "qa", 1, 5, ts)
+    s, _ = ex.place("a", "sell", "qa", 1, 5, T0)
+    o, _ = ex.place("b", "buy", "qa", 1, 9, T0)
+    for op, oid in (("abort", o.id), ("collect", s.id)):
+        with pytest.raises(ExchangeError, match="ts must be an integer"):
+            getattr(ex, op)("a" if oid == s.id else "b", oid, ts)
+    assert len(ex.events) == 2 and ex.history("qa")[0]["volume"] == 1

@@ -206,6 +206,9 @@ GE_STATE_CASES = [
     (b'{"op":"place","agent":"a"}\n', "event 1: place is missing field 'side'"),
     (b'{"op":"place","agent":"a","side":"sell","category":"c","qty":"1","price":1,"ts":1}\n', "event 1:"),
     (b'{"op":"abort","agent":"a","offer":"nope","ts":1}\n', "event 1: no such offer for this agent"),
+    # a non-integer ts used to replay fine and then crash ge history/guide with a TypeError traceback
+    *[(b'{"op":"place","agent":"a","side":"sell","category":"c","qty":1,"price":1,"ts":%s}\n' % ts,
+       "event 1: ts must be an integer 0..") for ts in (b'"x"', b"null", b"true", b"1.5", b"-1", b"9007199254740992")],
 ]
 
 

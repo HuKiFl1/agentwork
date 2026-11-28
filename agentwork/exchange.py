@@ -26,12 +26,19 @@ from pathlib import Path
 CATEGORY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 MAX_QTY = 1_000_000
 MAX_PRICE = 10**15
+MAX_TS = 2**53 - 1  # unix ms; same bound as agb1 ts
 DEFAULT_SLOTS = 8
 DAY_MS = 86_400_000
 
 
 class ExchangeError(ValueError):
     pass
+
+
+def _check_ts(ts) -> None:
+    # every event's ts is replayed from --state; history (ts // DAY_MS) and guide (now - ts) need an int
+    if type(ts) is not int or not 0 <= ts <= MAX_TS:
+        raise ExchangeError(f"ts must be an integer 0..{MAX_TS} (unix ms)")
 
 
 @dataclass
@@ -94,6 +101,7 @@ class Exchange:
 
     # ---------- commands ----------
     def place(self, agent: str, side: str, category: str, qty: int, price: int, ts: int) -> tuple[Offer, list[Trade]]:
+        _check_ts(ts)
         if side not in ("buy", "sell"):
             raise ExchangeError("side must be buy or sell")
         if not isinstance(agent, str) or not 0 < len(agent) <= 128 or any(c.isspace() for c in agent):
@@ -117,6 +125,7 @@ class Exchange:
         return offer, self._match(offer, ts)
 
     def abort(self, agent: str, offer_id: str, ts: int) -> Offer:
+        _check_ts(ts)
         o = self._own(agent, offer_id)
         if o.state != "open":
             raise ExchangeError(f"offer is already {o.state}")
@@ -125,6 +134,7 @@ class Exchange:
         return o
 
     def collect(self, agent: str, offer_id: str, ts: int) -> dict:
+        _check_ts(ts)
         o = self._own(agent, offer_id)
         if o.state == "open":
             raise ExchangeError("offer is still open; abort it first or wait for it to fill")
