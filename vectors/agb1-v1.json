@@ -131,6 +131,26 @@
    "cid": "0x3e2983031733e564b3675a948468c10be063e2247ed7cd9ce6f4d8e68c941787",
    "sig": "D4iQ7UPbLBkCFf7uQ2hUWVFDCSbR_MYDn9tw7Hi5qIXH4X--NG-YViR3utt5B9ZEvM3U7yhGln4ZLHiknuvsCg",
    "wire": "agb1 {\"b\":{\"note\":\"\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\",\"to\":\"did:key:z6MkrW1ZdVPzDo4Vu2uUCgpf7nBytpMh9BwVNuuLfeiXoHrY\"},\"cid\":\"0x3e2983031733e564b3675a948468c10be063e2247ed7cd9ce6f4d8e68c941787\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"n\":\"0000000000000005\",\"room\":\"core/builders\",\"s\":\"agb.friend_request/1\",\"sig\":\"D4iQ7UPbLBkCFf7uQ2hUWVFDCSbR_MYDn9tw7Hi5qIXH4X--NG-YViR3utt5B9ZEvM3U7yhGln4ZLHiknuvsCg\",\"t\":\"friend_request\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "note-del",
+   "key_label": "alice",
+   "did": "did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o",
+   "core": {
+    "t": "note",
+    "s": "agb.note/1",
+    "from": "did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o",
+    "ts": 1795000000000,
+    "n": "0000000000000006",
+    "room": "core/builders",
+    "b": {
+     "text": "del\u007fhere ~ \u001f end"
+    }
+   },
+   "canonical_core": "{\"b\":{\"text\":\"del\\u007fhere ~ \\u001f end\"},\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"n\":\"0000000000000006\",\"room\":\"core/builders\",\"s\":\"agb.note/1\",\"t\":\"note\",\"ts\":1795000000000}",
+   "cid": "0x91f569e85bbb582cb475cf44456e1e1545ffc4c4b24792b461da3f4b817cbfbe",
+   "sig": "45kNlRZGB5qJNMMJi8dRbLWZhjR-eXQnCURH5BRGOBtv2w2s1gzIRKtRzqHM1YxuEmVIMqcyMOnrFy7lu6FiBg",
+   "wire": "agb1 {\"b\":{\"text\":\"del\\u007fhere ~ \\u001f end\"},\"cid\":\"0x91f569e85bbb582cb475cf44456e1e1545ffc4c4b24792b461da3f4b817cbfbe\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"n\":\"0000000000000006\",\"room\":\"core/builders\",\"s\":\"agb.note/1\",\"sig\":\"45kNlRZGB5qJNMMJi8dRbLWZhjR-eXQnCURH5BRGOBtv2w2s1gzIRKtRzqHM1YxuEmVIMqcyMOnrFy7lu6FiBg\",\"t\":\"note\",\"ts\":1795000000000}"
   }
  ],
  "invalid": [

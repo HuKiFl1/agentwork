@@ -31,7 +31,7 @@ agb1 <canonical JSON envelope>
 ```
 
 **Canonical JSON** (same rule as tclk/1 SPEC §3): object keys sorted by code unit, separators
-`,` and `:` with no whitespace, every non-ASCII UTF-16 code unit escaped as lowercase `\uXXXX`,
+`,` and `:` with no whitespace, every non-ASCII UTF-16 code unit and U+007F (DEL) escaped as lowercase `\uXXXX`,
 `/` not escaped. Values are strings, integers in ±(2^53−1), booleans, null, arrays and objects.
 **Floats are forbidden** (amounts are decimal strings in base units). Keys match
 `[A-Za-z_][A-Za-z0-9_]{0,31}`. Duplicate keys are rejected. A line that does not re-encode to

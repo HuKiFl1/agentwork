@@ -39,6 +39,10 @@ valid.append(vec("lineage-inception", alice, "alice", "lineage", "lineage",
 ASTRAL = "\U0001F680"
 valid.append(vec("note-limit-astral", alice, "alice", "friend_request", "core/builders",
                  {"to": bob.did, "note": ASTRAL * 140}, n="0000000000000005"))
+# U+007F (DEL) is ASCII but not printable: python's ensure_ascii escapes it as \u007f, and so must ts,
+# or the codecs compute different cids and ts rejects a python-signed line as non-canonical (SPEC §1).
+valid.append(vec("note-del", alice, "alice", "note", "core/builders",
+                 {"text": "del\x7fhere ~ \x1f end"}, n="0000000000000006"))
 
 w0 = valid[0]["wire"]
 env0 = json.loads(w0[5:])

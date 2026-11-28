@@ -94,7 +94,9 @@ function checkValue(v, p = "$") {
   fail(p, `unsupported type ${typeof v}`);
 }
 
-/** Sorted keys, compact, every non-ASCII UTF-16 unit escaped as \uXXXX (tclk/1 §3). */
+/** Sorted keys, compact, every non-ASCII UTF-16 unit and U+007F escaped as \uXXXX (tclk/1 §3).
+ *  U+007F (DEL) is ASCII, but python's ensure_ascii escapes it; JSON.stringify leaves it raw, so the
+ *  codecs computed different cids and ts rejected python-signed lines as non-canonical. */
 export function canonical(value) {
   checkValue(value);
   const enc = (v) => {
@@ -102,7 +104,7 @@ export function canonical(value) {
     if (Array.isArray(v)) return `[${v.map(enc).join(",")}]`;
     return `{${Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${enc(v[k])}`).join(",")}}`;
   };
-  return enc(value).replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return enc(value).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
 export function computeCid(env) {
