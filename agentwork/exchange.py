@@ -157,7 +157,11 @@ class Exchange:
 
     def guide_price(self, category: str, now: int, window_ms: int = DAY_MS) -> int | None:
         """Volume-weighted price of trades in the last `window_ms`; else the last trade; else None."""
-        ts = [t for t in self.trades if t.category == category]
+        # as-of semantics like reputation.compute: a trade dated after `now` is not history yet, so a
+        # forward-dated fill (replayed --state, or a future --ts) cannot set today's guide price
+        if type(window_ms) is not int or window_ms < 0:
+            raise ExchangeError("window_ms must be an integer >= 0")
+        ts = [t for t in self.trades if t.category == category and t.ts <= now]
         if not ts:
             return None
         recent = [t for t in ts if now - t.ts <= window_ms]

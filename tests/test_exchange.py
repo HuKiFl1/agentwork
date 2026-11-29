@@ -143,3 +143,19 @@ def test_non_integer_ts_is_refused(ts):
         with pytest.raises(ExchangeError, match="ts must be an integer"):
             getattr(ex, op)("a" if oid == s.id else "b", oid, ts)
     assert len(ex.events) == 2 and ex.history("qa")[0]["volume"] == 1
+
+
+
+def test_guide_price_ignores_trades_dated_after_now():
+    import pytest
+    from agentwork.exchange import Exchange, ExchangeError
+    ex = Exchange()
+    ex.place("a", "sell", "code-review", 1, 10, 1_000)
+    ex.place("b", "buy", "code-review", 1, 10, 1_000)
+    ex.place("a", "sell", "code-review", 1, 900, 5_000_000)
+    ex.place("b", "buy", "code-review", 1, 900, 5_000_000)
+    assert ex.guide_price("code-review", now=2_000) == 10
+    assert ex.guide_price("code-review", now=500) is None
+    assert ex.guide_price("code-review", now=5_000_000) == 455  # both inside the 1-day window: VWAP
+    with pytest.raises(ExchangeError):
+        ex.guide_price("code-review", now=2_000, window_ms=-1)
