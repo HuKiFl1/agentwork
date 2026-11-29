@@ -317,6 +317,24 @@ def cmd_lineage(a):
             if not sep or not seq.isdigit() or not cid:
                 raise CliError("--anchor must be SEQ:CID, e.g. 41:0xabc...")
             anchor = (int(seq), cid)
+        if a.anchor_rows is not None:
+            if anchor is not None:
+                raise CliError("give --anchor or --anchor-rows, not both")
+            if not a.anchor_did:
+                raise CliError("--anchor-rows needs --anchor-did (the DID that signed the head rows)")
+            try:
+                with open(a.anchor_rows, encoding="utf-8") as f:
+                    rows = json.load(f)
+            except OSError as e:
+                raise CliError(f"--anchor-rows: {e.strerror}: {a.anchor_rows}") from None
+            except ValueError as e:
+                raise CliError(f"--anchor-rows: not JSON: {e}") from None
+            try:
+                anchor = lineage.anchor_from_rows(rows, a.anchor_did)
+            except ValueError as e:  # includes LineageFork
+                raise CliError(f"--anchor-rows: {e}") from None
+            if anchor is None:
+                raise CliError("--anchor-rows: no lineage-head row from --anchor-did")
         rep = lineage.verify_chain(lines, anchor=anchor)
         print(json.dumps(rep.to_json(), indent=1))
         sys.exit(0 if rep.ok else 1)
@@ -499,6 +517,8 @@ def main(argv=None):
     s = sub.add_parser("lineage", help="init/append/verify a lineage log")
     s.add_argument("action", choices=["init", "verify", "entry", "checkpoint", "handoff", "rotation", "tombstone"])
     s.add_argument("--anchor", help="verify only: SEQ:CID of a head known from outside the store; fails if the log was rolled back past it or rewritten")
+    s.add_argument("--anchor-rows", help='verify only: JSON room rows (list or {"messages":[...]}); anchor = highest "lineage-head seq=N cid=0x.." row from --anchor-did; a fork fails')
+    s.add_argument("--anchor-did", help="verify only: the agent DID whose signed head rows count for --anchor-rows")
     s.add_argument("--log", required=True); s.add_argument("--key"); s.add_argument("--fields", help="JSON body fields")
     s.set_defaults(f=cmd_lineage)
     s = sub.add_parser("post", help=f"publish one draft to Technocore (disabled unless {post.ENV_FLAG}=1 and --yes)")

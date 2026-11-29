@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -131,6 +132,50 @@ def verify_chain(lines: list[str], anchor: tuple[int, str] | None = None) -> Cha
             return rep
     rep.ok, rep.entries, rep.head = True, len(envs), envs[-1]["cid"]
     return rep
+
+
+HEAD_ROW_RE = re.compile(r"lineage-head seq=(0|[1-9][0-9]{0,15}) cid=(0x[0-9a-f]{64})")
+MAX_SEQ = 2**53 - 1
+
+
+class LineageFork(ValueError):
+    """Two of the agent's own signed head rows name different cids for the same seq."""
+
+
+def anchor_from_rows(rows, own_did: str) -> tuple[int, str] | None:
+    """Read a lineage anchor (seq, cid) from already-fetched Technocore room rows (SPEC 6).
+
+    rows: a list of transport records {"from", "text", ...} as the indexer reads them, or a room
+    dump {"room", "messages": [...]}. Only rows whose "from" equals own_did count: on the signed
+    lane (/say-signed/) Technocore checked the room signature and put the signer's DID in "from".
+    A row with an explicit "signed" that is not true is ignored. The whole text must be exactly
+    "lineage-head seq=<n> cid=0x<64 hex>" (n decimal, no sign or leading zero, <= 2^53-1);
+    anything else, and every row from another sender, is ignored. Returns the highest-seq head,
+    or None when there is none. Two own rows with the same seq and different cids are a fork:
+    raises LineageFork instead of choosing one. Pure and offline: no fetching, no signing."""
+    if not isinstance(own_did, str) or not didkey.is_did(own_did):
+        raise ValueError("own_did must be a did:key")
+    if isinstance(rows, dict):
+        rows = rows.get("messages")
+    if not isinstance(rows, list):
+        raise ValueError("rows must be a list of room records or a room dump with messages")
+    heads: dict[int, str] = {}
+    for row in rows:
+        if not isinstance(row, dict) or row.get("from") != own_did:
+            continue
+        if "signed" in row and row["signed"] is not True:
+            continue
+        text = row.get("text")
+        m = HEAD_ROW_RE.fullmatch(text) if isinstance(text, str) else None
+        if not m or int(m.group(1)) > MAX_SEQ:
+            continue
+        seq, cid = int(m.group(1)), m.group(2)
+        if heads.setdefault(seq, cid) != cid:
+            raise LineageFork(f"fork: own head rows name two cids at seq {seq} ({heads[seq]} and {cid}); refusing to pick an anchor")
+    if not heads:
+        return None
+    top = max(heads)
+    return (top, heads[top])
 
 
 class LineageLog:

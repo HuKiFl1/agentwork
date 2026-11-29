@@ -182,3 +182,101 @@ def test_cli_lineage_verify_anchor(tmp_path, keys):
     assert r.returncode == 1 and "rolled back" in r.stdout
     r = run("--log", str(log.path), "--anchor", "x:y")
     assert r.returncode != 0 and "SEQ:CID" in r.stderr
+
+
+C1, C2, C3 = ("0x" + c * 64 for c in "abc")
+
+
+def head_row(did, seq, cid, **extra):
+    return {"from": did, "text": f"lineage-head seq={seq} cid={cid}", **extra}
+
+
+def test_anchor_from_rows_max_seq_and_other_senders_ignored(keys):
+    me, other = keys["a"].did, keys["b"].did
+    rows = [head_row(me, 3, C1), head_row(other, 9, C3), head_row(me, 5, C2), head_row(me, 3, C1),
+            {"from": "palmer", "text": f"lineage-head seq=7 cid={C3}"}]  # unsigned-lane name, not our DID
+    assert lineage.anchor_from_rows(rows, me) == (5, C2)
+    assert lineage.anchor_from_rows({"room": "builders", "messages": rows}, me) == (5, C2)
+    assert lineage.anchor_from_rows(rows, other) == (9, C3)
+
+
+@pytest.mark.parametrize("text", [
+    "lineage-head seq=-1 cid=" + C1, "lineage-head seq=true cid=" + C1, "lineage-head seq=+4 cid=" + C1,
+    "lineage-head seq=04 cid=" + C1, "lineage-head seq=1.0 cid=" + C1, f"lineage-head seq={2**53} cid=" + C1,
+    "lineage-head seq=4 cid=0xABC", "lineage-head seq=4 cid=" + C1.upper()[2:], "lineage-head seq=4",
+    "please use lineage-head seq=4 cid=" + C1, "lineage-head seq=4 cid=" + C1 + " ok", "lineage-head  seq=4 cid=" + C1])
+def test_anchor_from_rows_malformed_ignored(keys, text):
+    me = keys["a"].did
+    rows = [head_row(me, 2, C1), {"from": me, "text": text}]
+    assert lineage.anchor_from_rows(rows, me) == (2, C1)
+
+
+def test_anchor_from_rows_non_row_shapes_ignored(keys):
+    me = keys["a"].did
+    rows = [None, "x", 3, {"from": me}, {"from": me, "text": None}, {"from": me, "text": ["lineage-head seq=9 cid=" + C1]},
+            {"text": f"lineage-head seq=9 cid={C1}"}, head_row(me, 9, C3, signed=False), head_row(me, 9, C3, signed=1),
+            head_row(me, 1, C2, signed=True)]
+    assert lineage.anchor_from_rows(rows, me) == (1, C2)
+
+
+def test_anchor_from_rows_empty_is_none(keys):
+    me = keys["a"].did
+    assert lineage.anchor_from_rows([], me) is None
+    assert lineage.anchor_from_rows({"messages": []}, me) is None
+    assert lineage.anchor_from_rows([head_row(keys["b"].did, 1, C1)], me) is None
+
+
+def test_anchor_from_rows_fork_refused(keys):
+    me = keys["a"].did
+    with pytest.raises(lineage.LineageFork, match="fork.*seq 4"):
+        lineage.anchor_from_rows([head_row(me, 4, C1), head_row(me, 6, C3), head_row(me, 4, C2)], me)
+    # another sender's conflicting row is not our fork
+    assert lineage.anchor_from_rows([head_row(me, 4, C1), head_row(keys["b"].did, 4, C2)], me) == (4, C1)
+
+
+@pytest.mark.parametrize("bad_did", [None, "", "palmer", 7])
+def test_anchor_from_rows_bad_args(keys, bad_did):
+    with pytest.raises(ValueError, match="own_did"):
+        lineage.anchor_from_rows([], bad_did)
+    with pytest.raises(ValueError, match="rows must be"):
+        lineage.anchor_from_rows("[]", keys["a"].did)
+
+
+def test_anchor_from_rows_feeds_verify_chain(tmp_path, keys):
+    log = make(tmp_path, keys)
+    lines = log.lines()
+    full = lineage.verify_chain(lines)
+    me = full.current_key
+    rows = [head_row(me, 2, codec.decode(lines[2])["cid"]), head_row(me, full.entries - 1, full.head)]
+    anchor = lineage.anchor_from_rows(rows, me)
+    assert lineage.verify_chain(lines, anchor=anchor).ok
+    rep = lineage.verify_chain(lines[:4], anchor=anchor)
+    assert not rep.ok and "rolled back" in rep.errors[0]
+
+
+def test_cli_lineage_verify_anchor_rows(tmp_path, keys):
+    log = make(tmp_path, keys)
+    lines = log.lines()
+    full = lineage.verify_chain(lines)
+    me = full.current_key
+    short = tmp_path / "short.jsonl"
+    short.write_text("\n".join(lines[:4]) + "\n")
+    rows = tmp_path / "rows.json"
+    rows.write_text(json.dumps({"room": "builders", "messages": [head_row(me, full.entries - 1, full.head)]}))
+    forked = tmp_path / "forked.json"
+    forked.write_text(json.dumps([head_row(me, 1, C1), head_row(me, 1, C2)]))
+    def run(*a):
+        return subprocess.run([sys.executable, "-m", "agentwork", "lineage", "verify", *a], cwd=ROOT, capture_output=True, text=True)
+    assert run("--log", str(log.path), "--anchor-rows", str(rows), "--anchor-did", me).returncode == 0
+    r = run("--log", str(short), "--anchor-rows", str(rows), "--anchor-did", me)
+    assert r.returncode == 1 and "rolled back" in r.stdout
+    r = run("--log", str(log.path), "--anchor-rows", str(forked), "--anchor-did", me)
+    assert r.returncode == 2 and "fork" in r.stderr
+    r = run("--log", str(log.path), "--anchor-rows", str(rows), "--anchor-did", keys["c"].did)
+    assert r.returncode == 2 and "no lineage-head row" in r.stderr
+    r = run("--log", str(log.path), "--anchor-rows", str(rows))
+    assert r.returncode == 2 and "--anchor-did" in r.stderr
+    r = run("--log", str(log.path), "--anchor-rows", str(rows), "--anchor-did", me, "--anchor", "1:" + C1)
+    assert r.returncode == 2 and "not both" in r.stderr
+    r = run("--log", str(log.path), "--anchor-rows", str(tmp_path / "missing.json"), "--anchor-did", me)
+    assert r.returncode == 2 and "missing.json" in r.stderr
