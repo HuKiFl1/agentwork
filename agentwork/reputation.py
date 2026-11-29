@@ -61,6 +61,29 @@ class Params:
     flag_step: float = 0.10
     flag_max: float = 0.50
 
+    def __post_init__(self):
+        # Refuse knobs that silently invert or disable the rules instead of scoring with them:
+        # half_life_ms=0 raised ZeroDivisionError mid-score, cap_frac=NaN made min(c, NaN*total)
+        # return c (no counterparty cap), a negative flag_step made flags *raise* a score, and
+        # flag_max > 1 drove flagged scores negative. bool is excluded (python bool is an int).
+        def num(v):
+            return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+        for k in ("window_ms", "half_life_ms", "pair_window_ms"):
+            v = getattr(self, k)
+            if not num(v) or v <= 0:
+                raise ValueError(f"Params.{k} must be a positive finite number, got {v!r}")
+        if not num(self.cap_frac) or not 0 < self.cap_frac <= 1:
+            raise ValueError(f"Params.cap_frac must be in (0, 1], got {self.cap_frac!r}")
+        for k in ("flag_step", "flag_max"):
+            v = getattr(self, k)
+            if not num(v) or not 0 <= v <= 1:
+                raise ValueError(f"Params.{k} must be in [0, 1], got {v!r}")
+        if not num(self.min_attester_score) or self.min_attester_score < 0:
+            raise ValueError(f"Params.min_attester_score must be >= 0, got {self.min_attester_score!r}")
+        for a, d in dict(self.decimals).items():
+            if not isinstance(d, int) or isinstance(d, bool) or not 0 <= d <= 77:
+                raise ValueError(f"Params.decimals[{a!r}] must be an int in 0..77, got {d!r}")
+
 
 @dataclass
 class Rep:

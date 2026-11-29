@@ -245,3 +245,20 @@ def test_flag_dated_after_now_not_applied_yet(keys):
     w.msgs.append(codec.build(keys["r"], "flag", R, {"reason": "scam"}, ref=note["cid"], ts=NOW + DAY))
     reps = w.scores()
     assert score(reps, keys["b"]) == base > 0 and reps[keys["b"].did].flags == 0
+
+
+
+def test_params_refuse_knobs_that_invert_or_disable_rules():
+    import math as _m
+    import pytest
+    from agentwork.reputation import Params
+    bad = [dict(half_life_ms=0), dict(window_ms=-1), dict(pair_window_ms=_m.inf),
+           dict(cap_frac=_m.nan), dict(cap_frac=0), dict(cap_frac=1.5), dict(cap_frac=True),
+           dict(flag_step=-0.1), dict(flag_max=2.0), dict(flag_step=_m.nan),
+           dict(min_attester_score=-1), dict(decimals={"FLOP": -1}), dict(decimals={"FLOP": True}),
+           dict(decimals={"FLOP": 18.0})]
+    for kw in bad:
+        with pytest.raises(ValueError):
+            Params(**kw)
+    Params()  # defaults still valid
+    Params(cap_frac=1, flag_step=0, flag_max=1, decimals={"FLOP": 18, "USDC": 6})
