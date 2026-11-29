@@ -84,10 +84,20 @@ def test_file_formats(tmp_path, keys):
 @pytest.mark.parametrize("url", [
     "http://technocore.chat/r/builders", "https://evil.example/r/builders", "https://technocore.chat/r/builders/say/x",
     "https://technocore.chat/r/builders?format=json&cb=1", "https://technocore.chat/kv/x", "https://technocore.chat:8443/r/x",
+    "https://technocore.chat:0/r/x?format=json", "https://technocore.chat:443/r/x",
+    "https://technocore.chat/r/x?say=&format=json", "https://technocore.chat/r/x?format=json&cb",
 ])
 def test_read_url_allowlist(url):
     with pytest.raises(ValueError):
         safe.assert_read_url(url)
+
+
+@pytest.mark.parametrize("url", [
+    "https://technocore.chat/r/builders", "https://technocore.chat/r/builders?format=json",
+    "https://technocore.chat/r/builders?format=json&limit=50&since=123", "https://technocore.chat/r/builders?format=json&limit=",
+])
+def test_read_url_allowlist_accepts_read_shape(url):
+    assert safe.assert_read_url(url) == url
 
 
 def test_fetch_room_refuses_bad_room_before_network():
