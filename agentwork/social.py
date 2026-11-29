@@ -22,7 +22,7 @@ for the handle lapse.
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Callable, Iterable
 
 from . import codec, reserved
@@ -45,6 +45,21 @@ class Params:
     guild_creates_per_30d: int = 3
     max_future_ms: int = 5 * 60_000
     guild_cap_frac: float = 0.40
+
+    def __post_init__(self):
+        # Like reputation.Params: refuse knobs that silently invert the rules. A negative
+        # max_future_ms rejected every message as forward-dated, a negative cooldown or ttl let
+        # renames/re-requests skip their wait, and a float/bool count (python bool is an int)
+        # compared as 0/1 instead of failing. Counts and windows must be ints >= 0.
+        import math
+        for f in fields(self):
+            v = getattr(self, f.name)
+            if f.name == "guild_cap_frac":
+                if (not isinstance(v, (int, float)) or isinstance(v, bool)
+                        or not math.isfinite(v) or not 0 < v <= 1):
+                    raise ValueError(f"Params.guild_cap_frac must be in (0, 1], got {v!r}")
+            elif not isinstance(v, int) or isinstance(v, bool) or v < 0:
+                raise ValueError(f"Params.{f.name} must be an int >= 0, got {v!r}")
 
 
 def gid_of(create_cid: str) -> str:

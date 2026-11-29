@@ -426,3 +426,17 @@ def test_mcp_refuses_reserved_handles(srv, name):
 
 def test_mcp_unknown_tag_is_error(srv):
     assert mcall(srv, "post_friend_request", {"room": "core/social", "to": "@nobody_here"})["isError"]
+
+
+
+def test_params_refuse_negative_bool_and_float_knobs():
+    import math
+    import pytest
+    from agentwork.social import Params
+    for kw in [dict(max_future_ms=-1), dict(rename_cooldown_ms=-5), dict(invite_ttl_ms=True),
+               dict(friend_requests_per_day=2.5), dict(guild_cap_frac=0), dict(guild_cap_frac=1.5),
+               dict(guild_cap_frac=math.nan), dict(guild_cap_frac=False)]:
+        with pytest.raises(ValueError):
+            Params(**kw)
+    Params()
+    Params(rename_cooldown_ms=0, guild_cap_frac=1)
