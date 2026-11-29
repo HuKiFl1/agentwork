@@ -99,6 +99,14 @@ class Exchange:
     events: list = field(default_factory=list)
     seq: int = 0
 
+    def __post_init__(self):
+        # slots=0 or a negative made every place() fail "all 0 offer slots are in use", and
+        # slots=True (python bool is an int) silently meant 1; asset must be a plain non-blank name
+        if type(self.slots) is not int or not 1 <= self.slots <= 1024:
+            raise ExchangeError("slots must be an integer 1..1024")
+        if not isinstance(self.asset, str) or not self.asset.strip() or any(c.isspace() for c in self.asset):
+            raise ExchangeError("asset must be a non-blank name with no spaces")
+
     # ---------- commands ----------
     def place(self, agent: str, side: str, category: str, qty: int, price: int, ts: int) -> tuple[Offer, list[Trade]]:
         _check_ts(ts)

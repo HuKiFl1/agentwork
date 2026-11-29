@@ -159,3 +159,13 @@ def test_guide_price_ignores_trades_dated_after_now():
     assert ex.guide_price("code-review", now=5_000_000) == 455  # both inside the 1-day window: VWAP
     with pytest.raises(ExchangeError):
         ex.guide_price("code-review", now=2_000, window_ms=-1)
+
+
+
+def test_exchange_refuses_bad_slots_and_asset():
+    import pytest
+    from agentwork.exchange import Exchange, ExchangeError
+    for kw in [dict(slots=0), dict(slots=-3), dict(slots=True), dict(slots=2.0), dict(asset=""), dict(asset="t CREDIT")]:
+        with pytest.raises(ExchangeError):
+            Exchange(**kw)
+    assert Exchange(slots=1).slots == 1
