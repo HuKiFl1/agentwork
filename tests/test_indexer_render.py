@@ -86,6 +86,7 @@ def test_file_formats(tmp_path, keys):
     "https://technocore.chat/r/builders?format=json&cb=1", "https://technocore.chat/kv/x", "https://technocore.chat:8443/r/x",
     "https://technocore.chat:0/r/x?format=json", "https://technocore.chat:443/r/x",
     "https://technocore.chat/r/x?say=&format=json", "https://technocore.chat/r/x?format=json&cb",
+    "https://:pw@technocore.chat/r/x", "https://@technocore.chat/r/x?format=json",
 ])
 def test_read_url_allowlist(url):
     with pytest.raises(ValueError):

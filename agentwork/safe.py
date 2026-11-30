@@ -125,7 +125,8 @@ def assert_read_url(url: str, host: str = READ_HOST) -> str:
     """Only https://<host>/r/<room>?format=json&limit=&since= is fetchable."""
     u = urllib.parse.urlparse(url)
     # `u.port is not None`: port 0 is falsy, so a bare `u.port` check let :0 through
-    if u.scheme != "https" or (u.hostname or "").lower() != host or u.port is not None or u.username or u.fragment or u.params:
+    # "@" in netloc: an empty username (":pw@host", "@host") is falsy, so `u.username` let userinfo through
+    if u.scheme != "https" or (u.hostname or "").lower() != host or u.port is not None or "@" in u.netloc or u.fragment or u.params:
         raise ValueError(f"refusing URL: {url!r}")
     parts = [p for p in u.path.split("/") if p]
     if any(p in _WRITE_SEGMENTS for p in parts):
