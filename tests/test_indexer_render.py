@@ -212,7 +212,7 @@ def test_receipt_on_claim_dated_after_now_does_not_settle_job_yet(keys):
     {"max_per_min_per_did": 0}, {"max_per_min_per_did": -1}, {"max_per_min_per_did": True}, {"max_per_min_per_did": 6.0},
     {"template_dids": 1}, {"template_dids": 0}, {"template_dids": True}, {"template_dids": 3.0},
     {"min_score_to_show": float("nan")}, {"min_score_to_show": float("inf")}, {"min_score_to_show": -0.5},
-    {"min_score_to_show": True}, {"intents": "ask"}, {"intents": frozenset({"ask", "bogus"})},
+    {"min_score_to_show": True}, {"intents": "ask"}, {"intents": frozenset({"ask", "bogus"})}, {"intents": frozenset()},
     {"hide_flagged": 1}, {"social": None},
 ])
 def test_room_policy_refuses_nonsense(kw):

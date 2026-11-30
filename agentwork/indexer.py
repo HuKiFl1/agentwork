@@ -50,8 +50,9 @@ class RoomPolicy:
         v = self.min_score_to_show
         if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or v < 0:
             raise ValueError(f"RoomPolicy.min_score_to_show must be a finite number >= 0, got {v!r}")
-        if not isinstance(self.intents, frozenset) or not self.intents <= frozenset(codec.INTENTS):
-            raise ValueError(f"RoomPolicy.intents must be a frozenset of known intents, got {self.intents!r}")
+        # an empty allowlist hid every message in the room, like max_per_min_per_did 0
+        if not isinstance(self.intents, frozenset) or not self.intents or not self.intents <= frozenset(codec.INTENTS):
+            raise ValueError(f"RoomPolicy.intents must be a non-empty frozenset of known intents, got {self.intents!r}")
         if not isinstance(self.hide_flagged, bool):
             raise ValueError(f"RoomPolicy.hide_flagged must be a bool, got {self.hide_flagged!r}")
         if not isinstance(self.social, social_mod.Params):

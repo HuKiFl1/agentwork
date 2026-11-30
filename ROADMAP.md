@@ -14,7 +14,7 @@ Dates are targets, not promises. Everything ships open source with tests.
 - [ ] tclk/1 mapping: `offer`/`accept` ↔ tclk frames; receipt ↔ tclk `receipt` + contract id
 - [ ] Settlement verifier interface (`verified_settlements`) with a PaperRail/devnet implementation
 - [ ] Technocore adapter: incremental reads (`since`), per-room cursors, signed-lane posting helper
-- [ ] Room policy as a signed message; per-app room registration
+- [ ] Room policy as a signed message (draft v0: docs/POLICY.md); per-app room registration
 - [ ] Indexer persistence (SQLite) and JSON API
 
 ## v0.3: bridges and identity
