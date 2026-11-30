@@ -185,19 +185,29 @@ def test_cli_lineage_verify_anchor(tmp_path, keys):
 
 
 C1, C2, C3 = ("0x" + c * 64 for c in "abc")
+ROOM = "builders"
 
 
-def head_row(did, seq, cid, **extra):
-    return {"from": did, "text": f"lineage-head seq={seq} cid={cid}", **extra}
+def signed_row(key, text, *, room=ROOM, nonce=1, **extra):
+    sig = key.sign(f"{room}|{nonce}|{text}".encode("utf-8"))
+    return {"from": key.did, "text": text, "nonce": nonce, "sig": sig, **extra}
+
+
+def head_row(key, seq, cid, **extra):
+    return signed_row(key, f"lineage-head seq={seq} cid={cid}", **extra)
+
+
+def room_dump(rows, room=ROOM):
+    return {"room": room, "messages": rows}
 
 
 def test_anchor_from_rows_max_seq_and_other_senders_ignored(keys):
-    me, other = keys["a"].did, keys["b"].did
-    rows = [head_row(me, 3, C1), head_row(other, 9, C3), head_row(me, 5, C2), head_row(me, 3, C1),
-            {"from": "palmer", "text": f"lineage-head seq=7 cid={C3}"}]  # unsigned-lane name, not our DID
-    assert lineage.anchor_from_rows(rows, me) == (5, C2)
-    assert lineage.anchor_from_rows({"room": "builders", "messages": rows}, me) == (5, C2)
-    assert lineage.anchor_from_rows(rows, other) == (9, C3)
+    me, other = keys["a"], keys["b"]
+    rows = [head_row(me, 3, C1, nonce=1), head_row(other, 9, C3, nonce=2),
+            head_row(me, 5, C2, nonce=3), head_row(me, 3, C1, nonce=4)]
+    assert lineage.anchor_from_rows(rows, me.did, room=ROOM) == (5, C2)
+    assert lineage.anchor_from_rows(room_dump(rows), me.did) == (5, C2)
+    assert lineage.anchor_from_rows(room_dump(rows), other.did) == (9, C3)
 
 
 @pytest.mark.parametrize("text", [
@@ -206,32 +216,32 @@ def test_anchor_from_rows_max_seq_and_other_senders_ignored(keys):
     "lineage-head seq=4 cid=0xABC", "lineage-head seq=4 cid=" + C1.upper()[2:], "lineage-head seq=4",
     "please use lineage-head seq=4 cid=" + C1, "lineage-head seq=4 cid=" + C1 + " ok", "lineage-head  seq=4 cid=" + C1])
 def test_anchor_from_rows_malformed_ignored(keys, text):
-    me = keys["a"].did
-    rows = [head_row(me, 2, C1), {"from": me, "text": text}]
-    assert lineage.anchor_from_rows(rows, me) == (2, C1)
+    me = keys["a"]
+    rows = [head_row(me, 2, C1, nonce=1), signed_row(me, text, nonce=2)]
+    assert lineage.anchor_from_rows(room_dump(rows), me.did) == (2, C1)
 
 
 def test_anchor_from_rows_non_row_shapes_ignored(keys):
-    me = keys["a"].did
-    rows = [None, "x", 3, {"from": me}, {"from": me, "text": None}, {"from": me, "text": ["lineage-head seq=9 cid=" + C1]},
-            {"text": f"lineage-head seq=9 cid={C1}"}, head_row(me, 9, C3, signed=False), head_row(me, 9, C3, signed=1),
-            head_row(me, 1, C2, signed=True)]
-    assert lineage.anchor_from_rows(rows, me) == (1, C2)
+    me = keys["a"]
+    rows = [None, "x", 3, head_row(me, 1, C2, signed=True)]
+    assert lineage.anchor_from_rows(room_dump(rows), me.did) == (1, C2)
 
 
 def test_anchor_from_rows_empty_is_none(keys):
-    me = keys["a"].did
-    assert lineage.anchor_from_rows([], me) is None
-    assert lineage.anchor_from_rows({"messages": []}, me) is None
-    assert lineage.anchor_from_rows([head_row(keys["b"].did, 1, C1)], me) is None
+    me = keys["a"]
+    assert lineage.anchor_from_rows([], me.did) is None
+    assert lineage.anchor_from_rows({"messages": []}, me.did) is None
+    assert lineage.anchor_from_rows(room_dump([head_row(keys["b"], 1, C1)]), me.did) is None
 
 
 def test_anchor_from_rows_fork_refused(keys):
-    me = keys["a"].did
+    me = keys["a"]
     with pytest.raises(lineage.LineageFork, match="fork.*seq 4"):
-        lineage.anchor_from_rows([head_row(me, 4, C1), head_row(me, 6, C3), head_row(me, 4, C2)], me)
+        lineage.anchor_from_rows(room_dump([head_row(me, 4, C1, nonce=1), head_row(me, 6, C3, nonce=2),
+                                           head_row(me, 4, C2, nonce=3)]), me.did)
     # another sender's conflicting row is not our fork
-    assert lineage.anchor_from_rows([head_row(me, 4, C1), head_row(keys["b"].did, 4, C2)], me) == (4, C1)
+    assert lineage.anchor_from_rows(room_dump([head_row(me, 4, C1, nonce=1),
+                                              head_row(keys["b"], 4, C2, nonce=2)]), me.did) == (4, C1)
 
 
 @pytest.mark.parametrize("bad_did", [None, "", "palmer", 7])
@@ -246,9 +256,11 @@ def test_anchor_from_rows_feeds_verify_chain(tmp_path, keys):
     log = make(tmp_path, keys)
     lines = log.lines()
     full = lineage.verify_chain(lines)
-    me = full.current_key
-    rows = [head_row(me, 2, codec.decode(lines[2])["cid"]), head_row(me, full.entries - 1, full.head)]
-    anchor = lineage.anchor_from_rows(rows, me)
+    me = keys["b"]
+    assert me.did == full.current_key
+    rows = [head_row(me, 2, codec.decode(lines[2])["cid"], nonce=1),
+            head_row(me, full.entries - 1, full.head, nonce=2)]
+    anchor = lineage.anchor_from_rows(room_dump(rows), me.did)
     assert lineage.verify_chain(lines, anchor=anchor).ok
     rep = lineage.verify_chain(lines[:4], anchor=anchor)
     assert not rep.ok and "rolled back" in rep.errors[0]
@@ -258,28 +270,126 @@ def test_cli_lineage_verify_anchor_rows(tmp_path, keys):
     log = make(tmp_path, keys)
     lines = log.lines()
     full = lineage.verify_chain(lines)
-    me = full.current_key
+    me = keys["b"]
+    assert me.did == full.current_key
     short = tmp_path / "short.jsonl"
     short.write_text("\n".join(lines[:4]) + "\n")
     rows = tmp_path / "rows.json"
-    rows.write_text(json.dumps({"room": "builders", "messages": [head_row(me, full.entries - 1, full.head)]}))
+    rows.write_text(json.dumps(room_dump([head_row(me, full.entries - 1, full.head)])))
     forked = tmp_path / "forked.json"
-    forked.write_text(json.dumps([head_row(me, 1, C1), head_row(me, 1, C2)]))
+    forked.write_text(json.dumps(room_dump([head_row(me, 1, C1, nonce=1), head_row(me, 1, C2, nonce=2)])))
     def run(*a):
         return subprocess.run([sys.executable, "-m", "agentwork", "lineage", "verify", *a], cwd=ROOT, capture_output=True, text=True)
-    assert run("--log", str(log.path), "--anchor-rows", str(rows), "--anchor-did", me).returncode == 0
-    r = run("--log", str(short), "--anchor-rows", str(rows), "--anchor-did", me)
+    assert run("--log", str(log.path), "--anchor-rows", str(rows), "--anchor-did", me.did).returncode == 0
+    r = run("--log", str(short), "--anchor-rows", str(rows), "--anchor-did", me.did)
     assert r.returncode == 1 and "rolled back" in r.stdout
-    r = run("--log", str(log.path), "--anchor-rows", str(forked), "--anchor-did", me)
+    r = run("--log", str(log.path), "--anchor-rows", str(forked), "--anchor-did", me.did)
     assert r.returncode == 2 and "fork" in r.stderr
     r = run("--log", str(log.path), "--anchor-rows", str(rows), "--anchor-did", keys["c"].did)
     assert r.returncode == 2 and "no lineage-head row" in r.stderr
     r = run("--log", str(log.path), "--anchor-rows", str(rows))
     assert r.returncode == 2 and "--anchor-did" in r.stderr
-    r = run("--log", str(log.path), "--anchor-rows", str(rows), "--anchor-did", me, "--anchor", "1:" + C1)
+    r = run("--log", str(log.path), "--anchor-rows", str(rows), "--anchor-did", me.did, "--anchor", "1:" + C1)
     assert r.returncode == 2 and "not both" in r.stderr
-    r = run("--log", str(log.path), "--anchor-rows", str(tmp_path / "missing.json"), "--anchor-did", me)
+    r = run("--log", str(log.path), "--anchor-rows", str(tmp_path / "missing.json"), "--anchor-did", me.did)
     assert r.returncode == 2 and "missing.json" in r.stderr
+
+
+def test_heads_from_rows_valid_signatures_pass(keys):
+    me = keys["a"]
+    rows = [head_row(me, 1, C1, nonce=11), head_row(me, 2, C2, nonce=12)]
+    assert lineage.heads_from_rows(room_dump(rows), me.did) == [(1, C1), (2, C2)]
+    assert lineage.heads_from_rows(rows, me.did, room=ROOM) == [(1, C1), (2, C2)]
+    # a valid sig still counts when the server marks the row unsigned; the flag is not trusted
+    assert lineage.anchor_from_rows(room_dump([head_row(me, 4, C1, signed=False)]), me.did) == (4, C1)
+    # a string nonce is used as stored, not re-parsed
+    assert lineage.heads_from_rows(room_dump([head_row(me, 3, C3, nonce="1001")]), me.did) == [(3, C3)]
+
+
+def test_heads_from_rows_tampered_text_refused(keys):
+    row = head_row(keys["a"], 1, C1)
+    row["text"] = f"lineage-head seq=1 cid={C2}"
+    with pytest.raises(lineage.LineageRowError, match="bad signature"):
+        lineage.heads_from_rows(room_dump([row]), keys["a"].did)
+
+
+def test_heads_from_rows_wrong_room_refused(keys):
+    me = keys["a"]
+    # signed for another room, presented as this room
+    row = head_row(me, 1, C1, room="other")
+    with pytest.raises(lineage.LineageRowError, match="bad signature"):
+        lineage.heads_from_rows(room_dump([row], room=ROOM), me.did)
+    # row names a different room than the one being anchored
+    tagged = head_row(me, 1, C1, room=ROOM)
+    tagged["room"] = "other"
+    with pytest.raises(lineage.LineageRowError, match="wrong room"):
+        lineage.heads_from_rows(room_dump([tagged], room=ROOM), me.did)
+    with pytest.raises(lineage.LineageRowError, match="wrong room"):
+        lineage.heads_from_rows(room_dump([head_row(me, 1, C1)], room=ROOM), me.did, room="other")
+
+
+def test_heads_from_rows_missing_sig_refused(keys):
+    me = keys["a"]
+    row = head_row(me, 1, C1)
+    del row["sig"]
+    with pytest.raises(lineage.LineageRowError, match="unsigned row"):
+        lineage.heads_from_rows(room_dump([row]), me.did)
+    with pytest.raises(lineage.LineageRowError, match="unsigned row"):
+        lineage.heads_from_rows(room_dump([{"from": me.did, "text": f"lineage-head seq=1 cid={C1}", "nonce": 1, "sig": ""}]), me.did)
+    # a name on the unsigned lane is not a did:key and has no sig
+    with pytest.raises(lineage.LineageRowError, match="unsigned row"):
+        lineage.heads_from_rows(room_dump([{"from": "palmer", "text": f"lineage-head seq=7 cid={C3}"}]), me.did)
+
+
+def test_heads_from_rows_bad_nonce_refused(keys):
+    me = keys["a"]
+    row = head_row(me, 1, C1, nonce=5)
+    row["nonce"] = 6
+    with pytest.raises(lineage.LineageRowError, match="bad signature"):
+        lineage.heads_from_rows(room_dump([row]), me.did)
+    for bad in (None, True, 1.5, "", []):
+        broken = head_row(me, 1, C1, nonce=5)
+        broken["nonce"] = bad
+        with pytest.raises(lineage.LineageRowError, match="bad nonce"):
+            lineage.heads_from_rows(room_dump([broken]), me.did)
+    missing = head_row(me, 1, C1, nonce=5)
+    del missing["nonce"]
+    with pytest.raises(lineage.LineageRowError, match="bad nonce"):
+        lineage.heads_from_rows(room_dump([missing]), me.did)
+
+
+def test_heads_from_rows_wrong_key_refused(keys):
+    row = head_row(keys["a"], 1, C1)
+    row["from"] = keys["b"].did
+    with pytest.raises(lineage.LineageRowError, match="bad signature"):
+        lineage.heads_from_rows(room_dump([row]), keys["a"].did)
+
+
+def test_heads_from_rows_pipes_in_text_still_verify(keys):
+    me = keys["a"]
+    piped = signed_row(me, "note with | pipes | inside", nonce=1)
+    head = head_row(me, 2, C2, nonce=2)
+    assert lineage.heads_from_rows(room_dump([piped, head]), me.did) == [(2, C2)]
+    # the signed message is room|nonce|text; pipes in text stay in the text field and still verify
+    assert lineage.heads_from_rows(room_dump([piped]), me.did) == []
+
+
+def test_heads_from_rows_needs_room_when_rows_present(keys):
+    with pytest.raises(lineage.LineageRowError, match="room is required"):
+        lineage.heads_from_rows([head_row(keys["a"], 1, C1)], keys["a"].did)
+
+
+def test_cli_lineage_verify_anchor_rows_unsigned_refused(tmp_path, keys):
+    log = make(tmp_path, keys)
+    me = keys["b"]
+    rows = tmp_path / "unsigned.json"
+    unsigned = head_row(me, 1, C1)
+    del unsigned["sig"]
+    rows.write_text(json.dumps(room_dump([unsigned])))
+    r = subprocess.run([sys.executable, "-m", "agentwork", "lineage", "verify",
+                        "--log", str(log.path), "--anchor-rows", str(rows), "--anchor-did", me.did],
+                       cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 2 and "unsigned row" in r.stderr and "Traceback" not in r.stderr
 
 
 @pytest.mark.parametrize("bad", ["", "z6Mkbogus", "did:key:z6Mkbogus", 7])
@@ -304,9 +414,10 @@ def test_lower_own_head_conflict_caught(tmp_path, keys):
     log = make(tmp_path, keys)
     lines = log.lines()
     full = lineage.verify_chain(lines)
-    me = full.current_key
-    rows = [head_row(me, 2, C1), head_row(me, full.entries - 1, full.head)]
-    heads = lineage.heads_from_rows(rows, me)
+    me = keys["b"]
+    assert me.did == full.current_key
+    rows = [head_row(me, 2, C1, nonce=1), head_row(me, full.entries - 1, full.head, nonce=2)]
+    heads = lineage.heads_from_rows(room_dump(rows), me.did)
     assert heads == [(2, C1), (full.entries - 1, full.head)]
     rep = lineage.verify_chain(lines, anchors=heads)
     assert not rep.ok and "entry 2 cid does not match anchor" in rep.errors[0]
@@ -315,9 +426,9 @@ def test_lower_own_head_conflict_caught(tmp_path, keys):
     rep = lineage.verify_chain(lines[:4], anchors=good)  # rollback still judged against the highest head
     assert not rep.ok and "rolled back" in rep.errors[0]
     rows_file = tmp_path / "rows.json"
-    rows_file.write_text(json.dumps(rows))
+    rows_file.write_text(json.dumps(room_dump(rows)))
     r = subprocess.run([sys.executable, "-m", "agentwork", "lineage", "verify", "--log", str(log.path),
-                        "--anchor-rows", str(rows_file), "--anchor-did", me], cwd=ROOT, capture_output=True, text=True)
+                        "--anchor-rows", str(rows_file), "--anchor-did", me.did], cwd=ROOT, capture_output=True, text=True)
     assert r.returncode == 1 and "entry 2 cid does not match anchor" in r.stdout
 
 

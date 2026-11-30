@@ -153,38 +153,90 @@ class LineageFork(ValueError):
     """Two of the agent's own signed head rows name different cids for the same seq."""
 
 
-def anchor_from_rows(rows, own_did: str) -> tuple[int, str] | None:
-    """The highest-seq own head from heads_from_rows, or None. Checking only this one misses a
-    fork at a lower seq whose tip matches again; pass verify_chain(anchors=heads_from_rows(...))."""
-    heads = heads_from_rows(rows, own_did)
-    return heads[-1] if heads else None
+class LineageRowError(ValueError):
+    """A room row is unsigned, has a bad signature or nonce, or belongs to a different room."""
 
 
-def heads_from_rows(rows, own_did: str) -> list[tuple[int, str]]:
-    """Read every lineage head (seq, cid) from already-fetched Technocore room rows (SPEC 6).
+def _nonce_as_stored(nonce) -> str:
+    # int as its decimal digits (bool is not an int here); a string is used exactly as stored
+    if type(nonce) is int:
+        return str(nonce)
+    if isinstance(nonce, str) and nonce:
+        return nonce
+    raise LineageRowError("bad nonce")
 
-    rows: a list of transport records {"from", "text", ...} as the indexer reads them, or a room
-    dump {"room", "messages": [...]}. Only rows whose "from" equals own_did count: on the signed
-    lane (/say-signed/) Technocore checked the room signature and put the signer's DID in "from".
-    A row with an explicit "signed" that is not true is ignored. The whole text must be exactly
-    "lineage-head seq=<n> cid=0x<64 hex>" (n decimal, no sign or leading zero, <= 2^53-1);
-    anything else, and every row from another sender, is ignored. Returns the distinct own heads
-    sorted by seq ([] when there is none). Two own rows with the same seq and different cids are a fork:
-    raises LineageFork instead of choosing one. Pure and offline: no fetching, no signing."""
-    if not isinstance(own_did, str) or not didkey.is_did(own_did):
-        raise ValueError("own_did must be a did:key")
+
+def _rows_and_room(rows, room: str | None) -> tuple[list, str | None]:
     if isinstance(rows, dict):
+        dump_room = rows.get("room")
+        if room is None:
+            room = dump_room
+        elif dump_room is not None and dump_room != room:
+            raise LineageRowError(f"wrong room: dump is {dump_room!r}, expected {room!r}")
         rows = rows.get("messages")
     if not isinstance(rows, list):
         raise ValueError("rows must be a list of room records or a room dump with messages")
+    if any(isinstance(r, dict) for r in rows) and (not isinstance(room, str) or not room):
+        raise LineageRowError("room is required to verify row signatures")
+    return rows, room
+
+
+def _verify_row_sig(row: dict, room: str) -> None:
+    """Check Ed25519 over the exact UTF-8 bytes room|nonce|text, bound to the room being anchored."""
+    row_room = row.get("room")
+    if row_room is not None and row_room != room:
+        raise LineageRowError(f"wrong room: row belongs to {row_room!r}, not {room!r}")
+    text = row.get("text")
+    if not isinstance(text, str):
+        raise LineageRowError("unsigned row: text must be a string as stored")
+    sig = row.get("sig")
+    if not isinstance(sig, str) or not sig:
+        raise LineageRowError("unsigned row: missing sig")
+    if "nonce" not in row:
+        raise LineageRowError("bad nonce")
+    nonce = _nonce_as_stored(row["nonce"])
+    did = row.get("from")
+    if not didkey.is_did(did):
+        raise LineageRowError("bad signature: from is not a did:key")
+    message = f"{room}|{nonce}|{text}".encode("utf-8")  # as stored; no re-encoding or normalization
+    if not didkey.verify(did, sig, message):
+        raise LineageRowError("bad signature")
+
+
+def anchor_from_rows(rows, own_did: str, room: str | None = None) -> tuple[int, str] | None:
+    """The highest-seq own head from heads_from_rows, or None. Checking only this one misses a
+    fork at a lower seq whose tip matches again; pass verify_chain(anchors=heads_from_rows(...))."""
+    heads = heads_from_rows(rows, own_did, room=room)
+    return heads[-1] if heads else None
+
+
+def heads_from_rows(rows, own_did: str, room: str | None = None) -> list[tuple[int, str]]:
+    """Read every lineage head (seq, cid) from already-fetched Technocore room rows (SPEC 6).
+
+    rows: a list of transport records {"from", "text", "nonce", "sig", ...}, or a room dump
+    {"room", "messages": [...]}. room is the room being anchored: taken from the dump, or passed
+    in, and used as the first field of the signed message so a row from another room cannot be
+    replayed here. Every dict row is verified offline: Ed25519 over the exact UTF-8 bytes
+    room|nonce|text as stored (no re-encoding or normalization) against the author's did:key.
+    The server's "signed" flag is ignored. An unsigned row, a bad signature, a bad nonce, or a
+    wrong-room row raises LineageRowError (fail closed). Only rows whose "from" equals own_did
+    and whose whole text is exactly "lineage-head seq=<n> cid=0x<64 hex>" (n decimal, no sign or
+    leading zero, <= 2^53-1) count as heads; anything else, and every row from another sender,
+    is ignored after a valid signature. Returns the distinct own heads sorted by seq ([] when
+    there is none). Two own rows with the same seq and different cids are a fork: raises
+    LineageFork instead of choosing one. Pure and offline: no fetching, no signing."""
+    if not isinstance(own_did, str) or not didkey.is_did(own_did):
+        raise ValueError("own_did must be a did:key")
+    rows, room = _rows_and_room(rows, room)
     heads: dict[int, str] = {}
     for row in rows:
-        if not isinstance(row, dict) or row.get("from") != own_did:
+        if not isinstance(row, dict):
             continue
-        if "signed" in row and row["signed"] is not True:
+        _verify_row_sig(row, room)
+        if row.get("from") != own_did:
             continue
-        text = row.get("text")
-        m = HEAD_ROW_RE.fullmatch(text) if isinstance(text, str) else None
+        text = row["text"]
+        m = HEAD_ROW_RE.fullmatch(text)
         if not m or int(m.group(1)) > MAX_SEQ:
             continue
         seq, cid = int(m.group(1)), m.group(2)

@@ -517,7 +517,7 @@ def main(argv=None):
     s = sub.add_parser("lineage", help="init/append/verify a lineage log")
     s.add_argument("action", choices=["init", "verify", "entry", "checkpoint", "handoff", "rotation", "tombstone"])
     s.add_argument("--anchor", help="verify only: SEQ:CID of a head known from outside the store; fails if the log was rolled back past it or rewritten")
-    s.add_argument("--anchor-rows", help='verify only: JSON room rows (list or {"messages":[...]}); every "lineage-head seq=N cid=0x.." row from --anchor-did must match the log; a fork fails')
+    s.add_argument("--anchor-rows", help='verify only: JSON room dump {"room","messages":[...]}; every row\'s room|nonce|text signature is checked; every "lineage-head seq=N cid=0x.." row from --anchor-did must match the log; a fork or unsigned/wrong-room row fails')
     s.add_argument("--anchor-did", help="verify only: the agent DID whose signed head rows count for --anchor-rows")
     s.add_argument("--log", required=True); s.add_argument("--key"); s.add_argument("--fields", help="JSON body fields")
     s.set_defaults(f=cmd_lineage)

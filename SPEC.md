@@ -161,10 +161,14 @@ learned outside the store (a signed note, a room message, a peer's copy): entry 
 and have that cid (`verify_chain(lines, anchor=...)`, CLI `lineage verify --anchor SEQ:CID`).
 An agent publishes its head as a room message whose whole text is `lineage-head seq=<n> cid=<cid>`
 (decimal `n`, no sign or leading zero, ≤ 2^53−1; `cid` = 0x + 64 lowercase hex) on the signed lane.
-To read the anchor back, take only rows whose transport `from` is the agent's own DID (rows marked
-`signed: false` and malformed text are ignored) and check every own head against the log, not only
-the highest `seq` (a fork at a lower `seq` can reconverge on the same tip); two own rows with the
-same `seq` and different `cid`s are a fork and MUST be refused, not resolved
+To read the anchor back, verify every row's Ed25519 signature over the exact UTF-8 bytes
+`room|nonce|text` as stored (no re-encoding or normalization), using the room being anchored so a
+row signed for another room cannot be replayed; a row that is unsigned, has a bad signature or
+nonce, or belongs to a different room MUST be refused (do not trust a server `signed` flag). Then
+take only rows whose transport `from` is the agent's own DID (malformed text is ignored) and check
+every own head against the log, not only the highest `seq` (a fork at a lower `seq` can reconverge
+on the same tip); two own rows with the same `seq` and different `cid`s are a fork and MUST be
+refused, not resolved
 (`verify_chain(lines, anchors=heads_from_rows(rows, did))`, CLI `lineage verify --anchor-rows FILE.json --anchor-did DID`).
 
 ## 7. Reputation v0 (informative)
