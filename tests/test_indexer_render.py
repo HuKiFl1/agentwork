@@ -45,7 +45,7 @@ def test_rendered_outputs_are_safe(tmp_path):
 
 def test_html_escapes_markup(keys):
     idx = Index()
-    env = codec.build(keys["a"], "ask", "core/x", {"task": "<script>alert(1)</script><img src=x onerror=y>", "budget": {"asset": "FLOP", "max": "1"}})
+    env = codec.build(keys["a"], "ask", "core/x", {"task": "<script>alert(1)</script><img src=x onerror=y>", "budget": {"asset": "FLOP", "max": "1"}}, ts=T)
     idx.add_line(codec.encode(env))
     reps = idx.apply_policy(RoomPolicy(), T)
     page = render.page_html(idx, T, reps)
@@ -243,3 +243,16 @@ def test_offer_dated_after_now_is_not_listed_and_does_not_link_an_accept_yet(key
     assert job["offers"] == [] and job["accepts"] == [] and job["status"] == "open"
     later = idx.jobs(T + 100)[0]
     assert len(later["offers"]) == 1 and later["status"] == "accepted"
+
+
+def test_ask_dated_after_now_is_not_listed_on_the_board_yet(keys):
+    a, b = keys["a"], keys["b"]
+    R, F = "core/jobs", 10**18
+    now_ask = codec.build(a, "ask", R, {"task": "now", "budget": {"asset": "FLOP", "max": str(F)}}, ts=T)
+    fut = codec.build(b, "ask", R, {"task": "later", "budget": {"asset": "FLOP", "max": str(F)}}, ts=T + 100)  # forward-dated
+    idx = Index()
+    for m in (now_ask, fut):
+        idx.add_line(codec.encode(m))
+    # as-of, like offers, accepts and claims: a forward-dated ask was listed "open" today before it was signed
+    assert [j["ask"]["cid"] for j in idx.jobs(T + 10)] == [now_ask["cid"]]
+    assert [j["ask"]["cid"] for j in idx.jobs(T + 100)] == [fut["cid"], now_ask["cid"]]

@@ -214,7 +214,10 @@ class Index:
         kids = self.children()
         reps = reps or {}
         jobs = []
-        for ask in sorted((m for m in self.msgs.values() if m["t"] == "ask"), key=lambda m: -m["ts"]):
+        # as-of, like offers, accepts and claims: an ask dated after now_ms is not signed yet, so it is
+        # not on the board (it would otherwise show "open" today)
+        for ask in sorted((m for m in self.msgs.values() if m["t"] == "ask" and m["ts"] <= now_ms),
+                          key=lambda m: -m["ts"]):
             # as-of, like accepts and claims: an offer dated after now_ms is not signed yet, so it is
             # neither listed nor able to carry an accept
             offers = [o for o in kids[ask["cid"]] if o["t"] == "offer" and o["ts"] <= now_ms]
