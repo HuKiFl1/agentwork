@@ -184,6 +184,30 @@ def test_attest_dated_after_now_does_not_mark_job_attested_yet(keys):
     assert idx.jobs(T + 5)[0]["status"] == "settled+attested"
 
 
+def test_accept_and_claim_dated_after_now_do_not_advance_job_status_yet(keys):
+    idx = _job_with_correction(keys, None)  # ask T, offer T+1, accept T+2, claim T+3, receipt T+4, attest T+5
+    # as-of, like the receipt tip and attests: was "claimed" at T+1 and T+2 (a forward-dated claim/accept counted)
+    assert [idx.jobs(T + d)[0]["status"] for d in (1, 2, 3, 4, 5)] == [
+        "open", "accepted", "claimed", "settled", "settled+attested"]
+
+
+def test_receipt_on_claim_dated_after_now_does_not_settle_job_yet(keys):
+    a, b = keys["a"], keys["b"]
+    R, F = "core/jobs", 10**18
+    ask = codec.build(a, "ask", R, {"task": "t", "budget": {"asset": "FLOP", "max": str(F)}}, ts=T)
+    off = codec.build(b, "offer", R, {"price": {"asset": "FLOP", "amt": str(F)}}, ref=ask["cid"], ts=T + 1)
+    acc = codec.build(a, "accept", R, {"payee": b.did}, ref=off["cid"], ts=T + 2)
+    clm = codec.build(b, "claim", R, {"deliverable": "d"}, ref=acc["cid"], ts=T + 100)   # forward-dated claim
+    rb = {"outcome": "settled", "payee": b.did, "amount": {"asset": "FLOP", "amt": str(F)}, "rail": "flop-htlc", "railRef": "tx-1"}
+    rc = codec.build(a, "receipt", R, rb, ref=clm["cid"], ts=T + 4)
+    idx = Index()
+    for m in (ask, off, acc, clm, rc):
+        idx.add_line(codec.encode(m))
+    job = idx.jobs(T + 10)[0]
+    assert job["status"] == "accepted" and job["tip"] is None  # like reputation: not claim-linked to a claim not in the log yet
+    assert idx.jobs(T + 100)[0]["status"] == "settled"
+
+
 @pytest.mark.parametrize("kw", [
     {"max_per_min_per_did": 0}, {"max_per_min_per_did": -1}, {"max_per_min_per_did": True}, {"max_per_min_per_did": 6.0},
     {"template_dids": 1}, {"template_dids": 0}, {"template_dids": True}, {"template_dids": 3.0},

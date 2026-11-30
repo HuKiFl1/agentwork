@@ -216,8 +216,12 @@ class Index:
         jobs = []
         for ask in sorted((m for m in self.msgs.values() if m["t"] == "ask"), key=lambda m: -m["ts"]):
             offers = [o for o in kids[ask["cid"]] if o["t"] == "offer"]
-            accepts = [a for o in offers for a in kids[o["cid"]] if a["t"] == "accept" and a["from"] == ask["from"]]
-            claims = [c for a in accepts for c in kids[a["cid"]] if c["t"] == "claim" and c["from"] == a["b"]["payee"]]
+            # as-of, like the receipt tip and attests: an accept or claim dated after now_ms is not signed
+            # yet, so it neither advances the status nor claim-links a receipt (reputation._qualifying_receipts)
+            accepts = [a for o in offers for a in kids[o["cid"]]
+                       if a["t"] == "accept" and a["from"] == ask["from"] and a["ts"] <= now_ms]
+            claims = [c for a in accepts for c in kids[a["cid"]]
+                      if c["t"] == "claim" and c["from"] == a["b"]["payee"] and c["ts"] <= now_ms]
             receipts = [r for c in claims for r in kids[c["cid"]] if r["t"] == "receipt" and r["from"] == ask["from"]]
             # same chain rule as reputation: only the tip of each `supersedes` chain is current
             tips = sorted(reputation.receipt_tips({r["cid"]: r for r in receipts}, now_ms).values(),
