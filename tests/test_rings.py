@@ -106,9 +106,11 @@ def test_receipt_linked_to_claim_dated_after_now_does_not_close_a_ring(keys):
     a, b = keys["a"], keys["b"]
     w = World(); w.job(a, b)
     ask = codec.build(b, "ask", "core/jobs", {"task": "t", "budget": {"asset": "FLOP", "max": "1"}}, ts=w.tick())
-    claim = codec.build(a, "claim", "core/jobs", {"deliverable": "d"}, ref=ask["cid"], ts=NOW + DAY)
+    off = codec.build(a, "offer", "core/jobs", {"price": {"asset": "FLOP", "amt": "1"}}, ref=ask["cid"], ts=w.tick())
+    acc = codec.build(b, "accept", "core/jobs", {"payee": a.did}, ref=off["cid"], ts=w.tick())
+    claim = codec.build(a, "claim", "core/jobs", {"deliverable": "d"}, ref=acc["cid"], ts=NOW + DAY)
     rc = codec.build(b, "receipt", "core/jobs", {"outcome": "settled", "payee": a.did, "amount": {"asset": "FLOP", "amt": "1"},
                                                  "rail": "flop-htlc", "railRef": "tx-2"}, ref=claim["cid"], ts=w.tick())
-    w.msgs += [ask, claim, rc]
+    w.msgs += [ask, off, acc, claim, rc]
     assert reputation.find_rings(w.msgs, NOW) == []
     assert len(reputation.find_rings(w.msgs, NOW + DAY)) == 1

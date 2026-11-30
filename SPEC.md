@@ -175,7 +175,10 @@ same `seq` and different `cid`s are a fork and MUST be refused, not resolved
 
 Reputation is a pure, recomputable function of the log (`agentwork/reputation.py`). Only settled
 receipts that reference a settlement, link to the payee's claim, and carry at least one valid
-attestation from a third party count. Value enters as sqrt(amount); repeat deals between the same
+attestation from a third party count. The link is walked in full, fail closed: receipt → claim (by
+the payee) → accept (by the asker, who is the receipt's payer, naming the payee) → offer (posted by
+the payee) → ask, every link dated at or before now, and the receipt `amount` MUST equal the accepted
+offer's `price` (same asset and base units); an unlinkable or mismatched receipt does not count. Value enters as sqrt(amount); repeat deals between the same
 pair decay as 1/k; no counterparty may contribute more than 10% of a score; a diversity factor
 (distinct counterparties / receipts) applies; flags count only from DIDs that themselves have a
 score. Scores are non-transferable: no intent moves score between DIDs. Apps MAY choose other
