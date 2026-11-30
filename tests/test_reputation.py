@@ -274,3 +274,16 @@ def test_flag_on_target_dated_after_now_not_applied_yet(keys):
     w.msgs += [future, codec.build(keys["r"], "flag", R, {"reason": "scam"}, ref=future["cid"], ts=w.tick())]
     reps = w.scores()
     assert score(reps, keys["b"]) == base > 0 and reps[keys["b"].did].flags == 0
+
+
+def test_receipt_linked_to_claim_dated_after_now_not_counted_yet(keys):
+    # as-of: a claim dated after now_ms is not in the log yet, so a receipt cannot be claim-linked to it
+    w = World()
+    ask = codec.build(keys["a"], "ask", R, {"task": "t", "budget": {"asset": "FLOP", "max": str(F)}}, ts=w.tick())
+    claim = codec.build(keys["b"], "claim", R, {"deliverable": "d"}, ref=ask["cid"], ts=NOW + DAY)
+    rc = codec.build(keys["a"], "receipt", R, {"outcome": "settled", "payee": keys["b"].did, "amount": {"asset": "FLOP", "amt": str(F)},
+                                                "rail": "flop-htlc", "railRef": "tx-1"}, ref=claim["cid"], ts=w.tick())
+    at = codec.build(keys["c"], "attest", R, {"verdict": "valid", "method": "rerun"}, ref=rc["cid"], ts=w.tick())
+    w.msgs += [ask, claim, rc, at]
+    assert score(w.scores(), keys["b"]) == 0
+    assert score(reputation.compute(w.msgs, NOW + DAY), keys["b"]) > 0   # once the claim is dated, it counts

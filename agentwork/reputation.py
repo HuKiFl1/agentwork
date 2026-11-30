@@ -31,7 +31,8 @@ attestation majority drops a receipt the same way. Both the original and the cor
 stay in the log, so the history shows what was claimed and what replaced it. A payer can
 only ever move one counterparty's share, which `cap_frac` already bounds.
 
-Receipts, attestations and flags dated after `now_ms` are not applied yet (as-of semantics).
+Receipts, attestations and flags dated after `now_ms` are not applied yet, and a receipt is not
+claim-linked to a claim dated after `now_ms` (as-of semantics).
 
 Everything is recomputable by anyone from the same log; parameters are explicit.
 """
@@ -170,7 +171,8 @@ def _qualifying_receipts(idx: dict[str, dict], now_ms: int, p: Params, attester_
             continue
         if p.require_claim_link:
             claim = idx.get(m["ref"])
-            if not claim or claim["t"] != "claim" or claim["from"] != payee:
+            # as-of: a claim dated after now_ms is not in the log yet, so nothing is claim-linked to it
+            if not claim or claim["t"] != "claim" or claim["from"] != payee or claim["ts"] > now_ms:
                 continue
         good, bad = set(), set()
         for a in attests.get(m["cid"], ()):
@@ -273,7 +275,8 @@ def find_rings(messages: Iterable[dict], now_ms: int, params: Params | None = No
             continue
         if p.require_claim_link:
             claim = idx.get(m["ref"])
-            if not claim or claim["t"] != "claim" or claim["from"] != payee:
+            # as-of: a claim dated after now_ms is not in the log yet, so nothing is claim-linked to it
+            if not claim or claim["t"] != "claim" or claim["from"] != payee or claim["ts"] > now_ms:
                 continue
         edges[payer][payee] += 1
     out: list[dict] = []

@@ -100,3 +100,15 @@ def test_cli_rep_rings(keys, tmp_path):
     assert [sorted(x["dids"]) for x in rings] == [_dids(ks)]
     r = subprocess.run(base + ["--did", keys["d"].did], cwd=ROOT, capture_output=True, text=True)
     assert r.returncode == 0 and json.loads(r.stdout) == []
+
+
+def test_receipt_linked_to_claim_dated_after_now_does_not_close_a_ring(keys):
+    a, b = keys["a"], keys["b"]
+    w = World(); w.job(a, b)
+    ask = codec.build(b, "ask", "core/jobs", {"task": "t", "budget": {"asset": "FLOP", "max": "1"}}, ts=w.tick())
+    claim = codec.build(a, "claim", "core/jobs", {"deliverable": "d"}, ref=ask["cid"], ts=NOW + DAY)
+    rc = codec.build(b, "receipt", "core/jobs", {"outcome": "settled", "payee": a.did, "amount": {"asset": "FLOP", "amt": "1"},
+                                                 "rail": "flop-htlc", "railRef": "tx-2"}, ref=claim["cid"], ts=w.tick())
+    w.msgs += [ask, claim, rc]
+    assert reputation.find_rings(w.msgs, NOW) == []
+    assert len(reputation.find_rings(w.msgs, NOW + DAY)) == 1
