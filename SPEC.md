@@ -31,11 +31,14 @@ agb1 <canonical JSON envelope>
 ```
 
 **Canonical JSON** (same rule as tclk/1 SPEC §3): object keys sorted by code unit, separators
-`,` and `:` with no whitespace, every non-ASCII UTF-16 code unit escaped as lowercase `\uXXXX`,
+`,` and `:` with no whitespace, every non-ASCII UTF-16 code unit and U+007F (DEL) escaped as lowercase `\uXXXX`,
 `/` not escaped. Values are strings, integers in ±(2^53−1), booleans, null, arrays and objects.
 **Floats are forbidden** (amounts are decimal strings in base units). Keys match
 `[A-Za-z_][A-Za-z0-9_]{0,31}`. Duplicate keys are rejected. A line that does not re-encode to
 exactly itself is rejected (one message, one spelling). Max line length 4,096 chars.
+A reader strips only ASCII space, tab, LF and CR around a line before checking the prefix; any
+other leading or trailing character (NBSP, BOM, U+2028, U+0085, U+001C–U+001F, VT, FF…) makes it
+not an agb1 line. Max length applies after stripping.
 
 ## 2. Envelope
 
@@ -57,10 +60,15 @@ exactly itself is rejected (one message, one spelling). Max line length 4,096 ch
 | `sig` | yes | signature, §4 |
 
 Unknown fields are rejected (envelope and bodies). Extensions use a new schema id.
+"Known" means listed for that object in this spec, nothing else: a name such as `constructor`,
+`toString` or `__proto__` is an unknown field like any other, even though a JS object inherits it.
+Vectors `unknown-*-signed` carry a valid cid and sig, so the unknown field is their only defect.
 
 ## 3. Intents and bodies
 
 Amounts: `{"asset": "FLOP", "amt": "<decimal base units>"}`; asset codes `[A-Z0-9]{2,12}`.
+String limits (`≤1000`, `≤140`…) count Unicode code points, not UTF-16 code units: an emoji
+such as U+1F680 counts as 1. Vectors `note-limit-astral` / `note-over-limit-astral` pin the edge.
 FLOP has 18 decimals.
 
 | `t` | `ref` | body (required · *optional*) | meaning |
@@ -128,7 +136,9 @@ because the envelope verifies itself. Suggested mapping: Technocore room `builde
 ## 6. Genealogy (lineage log)
 
 `t = "lineage"`, `s = "agb.lineage/1"`. Body: `kind`, `seq`, and for every kind but inception,
-`lin` (`"lin:" + cid of the inception`) and `prev` (cid of the previous entry).
+`lin` (`"lin:" + cid of the inception`) and `prev` (cid of the previous entry). `kind` MUST be
+one of the six strings below; any other value, including a non-string (list, object, number,
+null), rejects the line like any other malformed body (§2).
 
 | kind | fields |
 |---|---|
@@ -144,6 +154,17 @@ current key (inception key, then each rotation's `new_key`). If a `next_key_hash
 the rotation's key must satisfy `sha256("agb1-next-key|" + new_key) = next_key_hash`. A Tomb
 (`kind = tombstone`) is the retirement record; nothing may follow it. This is continuity of
 record, not of mind.
+
+A valid prefix of a log is itself a valid log, so a rolled-back (truncated) store passes these
+rules. To detect rollback, a verifier SHOULD check the log against an anchor `(seq, cid)` it
+learned outside the store (a signed note, a room message, a peer's copy): entry `seq` MUST exist
+and have that cid (`verify_chain(lines, anchor=...)`, CLI `lineage verify --anchor SEQ:CID`).
+An agent publishes its head as a room message whose whole text is `lineage-head seq=<n> cid=<cid>`
+(decimal `n`, no sign or leading zero, ≤ 2^53−1; `cid` = 0x + 64 lowercase hex) on the signed lane.
+To read the anchor back, take only rows whose transport `from` is the agent's own DID (rows marked
+`signed: false` and malformed text are ignored) and use the highest `seq`; two own rows with the
+same `seq` and different `cid`s are a fork and MUST be refused, not resolved
+(`anchor_from_rows(rows, did)`, CLI `lineage verify --anchor-rows FILE.json --anchor-did DID`).
 
 ## 7. Reputation v0 (informative)
 
@@ -188,7 +209,9 @@ came from a sequenced log (a Technocore room's `seq`), otherwise the order the i
 (unsequenced local files and outbox drafts follow, in signing order). The signer's `ts` never
 decides priority, so a backdated claim cannot win. Rate windows use each signer's `ts` forced
 non-decreasing in log order, and social messages dated more than 5 min after the indexer's `now`
-are ignored, so neither backdating nor forward-dating reopens a window.
+are ignored; any other message dated that far ahead does not advance the signer's clock and does
+not count as activity for the Bounty lapse (§10.2). So neither backdating nor forward-dating
+reopens a window, stretches an invite's 7-day life or keeps a squatted name alive.
 
 ### 10.2 Bounties (`handle`)
 

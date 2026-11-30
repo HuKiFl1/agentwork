@@ -26,12 +26,19 @@ from pathlib import Path
 CATEGORY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 MAX_QTY = 1_000_000
 MAX_PRICE = 10**15
+MAX_TS = 2**53 - 1  # unix ms; same bound as agb1 ts
 DEFAULT_SLOTS = 8
 DAY_MS = 86_400_000
 
 
 class ExchangeError(ValueError):
     pass
+
+
+def _check_ts(ts) -> None:
+    # every event's ts is replayed from --state; history (ts // DAY_MS) and guide (now - ts) need an int
+    if type(ts) is not int or not 0 <= ts <= MAX_TS:
+        raise ExchangeError(f"ts must be an integer 0..{MAX_TS} (unix ms)")
 
 
 @dataclass
@@ -92,13 +99,23 @@ class Exchange:
     events: list = field(default_factory=list)
     seq: int = 0
 
+    def __post_init__(self):
+        # slots=0 or a negative made every place() fail "all 0 offer slots are in use", and
+        # slots=True (python bool is an int) silently meant 1; asset must be a plain non-blank name
+        if type(self.slots) is not int or not 1 <= self.slots <= 1024:
+            raise ExchangeError("slots must be an integer 1..1024")
+        if not isinstance(self.asset, str) or not self.asset.strip() or any(c.isspace() for c in self.asset):
+            raise ExchangeError("asset must be a non-blank name with no spaces")
+
     # ---------- commands ----------
     def place(self, agent: str, side: str, category: str, qty: int, price: int, ts: int) -> tuple[Offer, list[Trade]]:
+        _check_ts(ts)
         if side not in ("buy", "sell"):
             raise ExchangeError("side must be buy or sell")
         if not isinstance(agent, str) or not 0 < len(agent) <= 128 or any(c.isspace() for c in agent):
             raise ExchangeError("agent must be 1-128 chars, no spaces")
-        if not CATEGORY_RE.match(category or ""):
+        # fullmatch, not match: "$" also matches before a final "\n", so "code-review\n" got its own book
+        if not isinstance(category, str) or not CATEGORY_RE.fullmatch(category):
             raise ExchangeError("category: lowercase letters, digits and -, max 48")
         if type(qty) is not int or not 0 < qty <= MAX_QTY:
             raise ExchangeError(f"qty must be an integer 1..{MAX_QTY}")
@@ -116,6 +133,7 @@ class Exchange:
         return offer, self._match(offer, ts)
 
     def abort(self, agent: str, offer_id: str, ts: int) -> Offer:
+        _check_ts(ts)
         o = self._own(agent, offer_id)
         if o.state != "open":
             raise ExchangeError(f"offer is already {o.state}")
@@ -124,6 +142,7 @@ class Exchange:
         return o
 
     def collect(self, agent: str, offer_id: str, ts: int) -> dict:
+        _check_ts(ts)
         o = self._own(agent, offer_id)
         if o.state == "open":
             raise ExchangeError("offer is still open; abort it first or wait for it to fill")
@@ -146,7 +165,11 @@ class Exchange:
 
     def guide_price(self, category: str, now: int, window_ms: int = DAY_MS) -> int | None:
         """Volume-weighted price of trades in the last `window_ms`; else the last trade; else None."""
-        ts = [t for t in self.trades if t.category == category]
+        # as-of semantics like reputation.compute: a trade dated after `now` is not history yet, so a
+        # forward-dated fill (replayed --state, or a future --ts) cannot set today's guide price
+        if type(window_ms) is not int or window_ms < 0:
+            raise ExchangeError("window_ms must be an integer >= 0")
+        ts = [t for t in self.trades if t.category == category and t.ts <= now]
         if not ts:
             return None
         recent = [t for t in ts if now - t.ts <= window_ms]
@@ -215,24 +238,43 @@ class Exchange:
     # ---------- persistence: the event log is the state ----------
     @classmethod
     def replay(cls, events: list[dict], slots: int = DEFAULT_SLOTS, asset: str = "tCREDIT") -> "Exchange":
+        """Rebuild state from the event log. A bad event raises ExchangeError naming its 1-based position."""
         ex = cls(slots=slots, asset=asset)
-        for e in events:
+        for i, e in enumerate(events, 1):
+            if not isinstance(e, dict):
+                raise ExchangeError(f"event {i}: must be a JSON object, got {type(e).__name__}")
             op = e.get("op")
-            if op == "place":
-                ex.place(e["agent"], e["side"], e["category"], e["qty"], e["price"], e["ts"])
-            elif op == "abort":
-                ex.abort(e["agent"], e["offer"], e["ts"])
-            elif op == "collect":
-                ex.collect(e["agent"], e["offer"], e["ts"])
-            else:
-                raise ExchangeError(f"unknown event op {op!r}")
+            try:
+                if op == "place":
+                    ex.place(e["agent"], e["side"], e["category"], e["qty"], e["price"], e["ts"])
+                elif op == "abort":
+                    ex.abort(e["agent"], e["offer"], e["ts"])
+                elif op == "collect":
+                    ex.collect(e["agent"], e["offer"], e["ts"])
+                else:
+                    raise ExchangeError(f"unknown event op {op!r}")
+            except KeyError as k:
+                raise ExchangeError(f"event {i}: {op} is missing field {k.args[0]!r}") from None
+            except (TypeError, AttributeError):
+                raise ExchangeError(f"event {i}: {op} has a field of the wrong type") from None
+            except ExchangeError as x:
+                if str(x).startswith(f"event {i}: "):
+                    raise
+                raise ExchangeError(f"event {i}: {x}") from None
         return ex
 
     @classmethod
     def load(cls, path: Path, **kw) -> "Exchange":
         if not path.exists():
             return cls(**kw)
-        events = [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
+        events = []
+        for n, l in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if not l.strip():
+                continue
+            try:
+                events.append(json.loads(l))
+            except ValueError:
+                raise ExchangeError(f"line {n}: not valid JSON") from None
         return cls.replay(events, **kw)
 
     def save(self, path: Path) -> None:

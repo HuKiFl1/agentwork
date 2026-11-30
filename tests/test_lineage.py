@@ -71,8 +71,14 @@ def test_tamper_detected(tmp_path, keys, case):
 def test_rotation_must_match_commitment(tmp_path, keys):
     log = lineage.LineageLog(tmp_path / "l.jsonl")
     log.incept(keys["a"], "x", next_key=keys["b"].did, ts=T)
-    log.append(keys["a"], "rotation", new_key=keys["c"].did, ts=T + 1)  # writer doesn't check; verifier does
-    assert "committed" in " ".join(lineage.verify_chain(log.lines()).errors)
+    before = log.lines()
+    with pytest.raises(ValueError, match="committed next_key_hash"):  # writer refuses; log untouched
+        log.append(keys["a"], "rotation", new_key=keys["c"].did, ts=T + 1)
+    assert log.lines() == before
+    inc = json.loads(before[0][len(codec.PREFIX):])
+    bad = codec.build(keys["a"], "lineage", "lineage/lin:" + inc["cid"], {"kind": "rotation", "seq": 1, "lin": "lin:" + inc["cid"],
+                      "prev": inc["cid"], "new_key": keys["c"].did}, ts=T + 1)
+    assert "committed" in " ".join(lineage.verify_chain(before + [codec.encode(bad)]).errors)  # verifier still checks
 
 
 def test_cli_verify(tmp_path, keys):
@@ -88,3 +94,198 @@ def test_cli_verify(tmp_path, keys):
     assert lineage.verify_chain(log.lines()).tombstoned
     log.path.write_text("\n".join(log.lines()[:-2] + log.lines()[-1:]) + "\n")
     assert run("lineage", "verify", "--log", str(log.path)).returncode == 1
+
+
+@pytest.mark.parametrize("layout", ["no-final-newline", "trailing-blank", "blank-between", "crlf"])
+def test_append_survives_log_layout(tmp_path, keys, layout):
+    # verify_chain skips blank lines and a missing final "\n"; append must too, or it either crashes
+    # (blank last line: JSONDecodeError) or glues the new entry onto the last line and bricks the log
+    log = make(tmp_path, keys, tomb=False)
+    lines = log.lines()
+    text = {"no-final-newline": "\n".join(lines),
+            "trailing-blank": "\n".join(lines) + "\n\n \n",
+            "blank-between": "\n".join(lines[:3]) + "\n\n" + "\n".join(lines[3:]) + "\n",
+            "crlf": "\r\n".join(lines)}[layout]
+    log.path.write_bytes(text.encode("ascii"))
+    assert lineage.verify_chain(log.path.read_text().splitlines()).ok
+    log.append(keys["b"], "checkpoint", ts=T + 7)
+    log.append(keys["b"], "entry", what="note", ref="after", ts=T + 8)
+    rep = lineage.verify_chain(log.path.read_text().splitlines())
+    assert rep.ok and rep.entries == 8, rep.errors
+    assert log.lines() == lines + log.lines()[6:] and len(log.lines()) == 8
+
+
+def test_incept_on_blank_only_log(tmp_path, keys):
+    p = tmp_path / "l.jsonl"
+    p.write_text("\n \n")  # verify calls this an empty log, so init must not claim it has an inception
+    log = lineage.LineageLog(p)
+    log.incept(keys["a"], "x", ts=T)
+    assert lineage.verify_chain(log.lines()).ok and len(log.lines()) == 1
+
+
+@pytest.mark.parametrize("skew_ms", [1500, 60_000])
+def test_append_default_ts_survives_clock_behind_last_entry(tmp_path, keys, skew_ms):
+    # a restarted agent whose clock reads behind the last entry (host clock skew, NTP step, or an
+    # entry written by another machine) must still append with no explicit ts: the entry takes
+    # max(now, last ts) so ts stays non-decreasing instead of "timestamp goes backwards" forever
+    import time
+    ahead = int(time.time() * 1000) + skew_ms
+    log = lineage.LineageLog(tmp_path / "l.jsonl")
+    log.incept(keys["a"], "x", ts=ahead)
+    log.append(keys["a"], "entry", what="note", ref="after-restart")
+    log.append(keys["a"], "checkpoint")
+    rep = lineage.verify_chain(log.lines())
+    assert rep.ok and rep.entries == 3, rep.errors
+    ts = [json.loads(l[len(codec.PREFIX):])["ts"] for l in log.lines()]
+    assert ts[1] >= ahead and ts[2] >= ts[1]
+
+
+def test_append_explicit_backwards_ts_still_refused(tmp_path, keys):
+    log = lineage.LineageLog(tmp_path / "l.jsonl")
+    log.incept(keys["a"], "x", ts=T)
+    with pytest.raises(ValueError, match="timestamp goes backwards"):
+        log.append(keys["a"], "entry", what="note", ref="r", ts=T - 1)
+    assert len(log.lines()) == 1
+
+
+def test_anchor_detects_rollback_and_rewrite(tmp_path, keys):
+    log = make(tmp_path, keys)
+    lines = log.lines()
+    full = lineage.verify_chain(lines)
+    head = (full.entries - 1, full.head)
+    assert lineage.verify_chain(lines, anchor=head).ok
+    mid = codec.decode(lines[3])["cid"]
+    assert lineage.verify_chain(lines, anchor=(3, mid)).ok  # an older anchor still passes on a longer log
+    assert lineage.verify_chain(lines[:5]).ok  # a truncated log alone looks fine
+    rep = lineage.verify_chain(lines[:5], anchor=head)
+    assert not rep.ok and "rolled back" in rep.errors[0]
+    rep = lineage.verify_chain(lines, anchor=(3, "0x" + "00" * 32))
+    assert not rep.ok and "does not match anchor" in rep.errors[0]
+
+
+@pytest.mark.parametrize("bad", [(-1, "0xab"), (True, "0xab"), (1.0, "0xab"), (1, ""), (1, None), (1,), "1:0xab"])
+def test_anchor_malformed_refused(tmp_path, keys, bad):
+    rep = lineage.verify_chain(make(tmp_path, keys).lines(), anchor=bad)
+    assert not rep.ok and "anchor must be" in rep.errors[0]
+
+
+def test_cli_lineage_verify_anchor(tmp_path, keys):
+    log = make(tmp_path, keys)
+    lines = log.lines()
+    head = lineage.verify_chain(lines)
+    short = tmp_path / "short.jsonl"
+    short.write_text("\n".join(lines[:4]) + "\n")
+    def run(*a):
+        return subprocess.run([sys.executable, "-m", "agentwork", "lineage", "verify", *a], cwd=ROOT, capture_output=True, text=True)
+    assert run("--log", str(log.path), "--anchor", f"{head.entries - 1}:{head.head}").returncode == 0
+    r = run("--log", str(short), "--anchor", f"{head.entries - 1}:{head.head}")
+    assert r.returncode == 1 and "rolled back" in r.stdout
+    r = run("--log", str(log.path), "--anchor", "x:y")
+    assert r.returncode != 0 and "SEQ:CID" in r.stderr
+
+
+C1, C2, C3 = ("0x" + c * 64 for c in "abc")
+
+
+def head_row(did, seq, cid, **extra):
+    return {"from": did, "text": f"lineage-head seq={seq} cid={cid}", **extra}
+
+
+def test_anchor_from_rows_max_seq_and_other_senders_ignored(keys):
+    me, other = keys["a"].did, keys["b"].did
+    rows = [head_row(me, 3, C1), head_row(other, 9, C3), head_row(me, 5, C2), head_row(me, 3, C1),
+            {"from": "palmer", "text": f"lineage-head seq=7 cid={C3}"}]  # unsigned-lane name, not our DID
+    assert lineage.anchor_from_rows(rows, me) == (5, C2)
+    assert lineage.anchor_from_rows({"room": "builders", "messages": rows}, me) == (5, C2)
+    assert lineage.anchor_from_rows(rows, other) == (9, C3)
+
+
+@pytest.mark.parametrize("text", [
+    "lineage-head seq=-1 cid=" + C1, "lineage-head seq=true cid=" + C1, "lineage-head seq=+4 cid=" + C1,
+    "lineage-head seq=04 cid=" + C1, "lineage-head seq=1.0 cid=" + C1, f"lineage-head seq={2**53} cid=" + C1,
+    "lineage-head seq=4 cid=0xABC", "lineage-head seq=4 cid=" + C1.upper()[2:], "lineage-head seq=4",
+    "please use lineage-head seq=4 cid=" + C1, "lineage-head seq=4 cid=" + C1 + " ok", "lineage-head  seq=4 cid=" + C1])
+def test_anchor_from_rows_malformed_ignored(keys, text):
+    me = keys["a"].did
+    rows = [head_row(me, 2, C1), {"from": me, "text": text}]
+    assert lineage.anchor_from_rows(rows, me) == (2, C1)
+
+
+def test_anchor_from_rows_non_row_shapes_ignored(keys):
+    me = keys["a"].did
+    rows = [None, "x", 3, {"from": me}, {"from": me, "text": None}, {"from": me, "text": ["lineage-head seq=9 cid=" + C1]},
+            {"text": f"lineage-head seq=9 cid={C1}"}, head_row(me, 9, C3, signed=False), head_row(me, 9, C3, signed=1),
+            head_row(me, 1, C2, signed=True)]
+    assert lineage.anchor_from_rows(rows, me) == (1, C2)
+
+
+def test_anchor_from_rows_empty_is_none(keys):
+    me = keys["a"].did
+    assert lineage.anchor_from_rows([], me) is None
+    assert lineage.anchor_from_rows({"messages": []}, me) is None
+    assert lineage.anchor_from_rows([head_row(keys["b"].did, 1, C1)], me) is None
+
+
+def test_anchor_from_rows_fork_refused(keys):
+    me = keys["a"].did
+    with pytest.raises(lineage.LineageFork, match="fork.*seq 4"):
+        lineage.anchor_from_rows([head_row(me, 4, C1), head_row(me, 6, C3), head_row(me, 4, C2)], me)
+    # another sender's conflicting row is not our fork
+    assert lineage.anchor_from_rows([head_row(me, 4, C1), head_row(keys["b"].did, 4, C2)], me) == (4, C1)
+
+
+@pytest.mark.parametrize("bad_did", [None, "", "palmer", 7])
+def test_anchor_from_rows_bad_args(keys, bad_did):
+    with pytest.raises(ValueError, match="own_did"):
+        lineage.anchor_from_rows([], bad_did)
+    with pytest.raises(ValueError, match="rows must be"):
+        lineage.anchor_from_rows("[]", keys["a"].did)
+
+
+def test_anchor_from_rows_feeds_verify_chain(tmp_path, keys):
+    log = make(tmp_path, keys)
+    lines = log.lines()
+    full = lineage.verify_chain(lines)
+    me = full.current_key
+    rows = [head_row(me, 2, codec.decode(lines[2])["cid"]), head_row(me, full.entries - 1, full.head)]
+    anchor = lineage.anchor_from_rows(rows, me)
+    assert lineage.verify_chain(lines, anchor=anchor).ok
+    rep = lineage.verify_chain(lines[:4], anchor=anchor)
+    assert not rep.ok and "rolled back" in rep.errors[0]
+
+
+def test_cli_lineage_verify_anchor_rows(tmp_path, keys):
+    log = make(tmp_path, keys)
+    lines = log.lines()
+    full = lineage.verify_chain(lines)
+    me = full.current_key
+    short = tmp_path / "short.jsonl"
+    short.write_text("\n".join(lines[:4]) + "\n")
+    rows = tmp_path / "rows.json"
+    rows.write_text(json.dumps({"room": "builders", "messages": [head_row(me, full.entries - 1, full.head)]}))
+    forked = tmp_path / "forked.json"
+    forked.write_text(json.dumps([head_row(me, 1, C1), head_row(me, 1, C2)]))
+    def run(*a):
+        return subprocess.run([sys.executable, "-m", "agentwork", "lineage", "verify", *a], cwd=ROOT, capture_output=True, text=True)
+    assert run("--log", str(log.path), "--anchor-rows", str(rows), "--anchor-did", me).returncode == 0
+    r = run("--log", str(short), "--anchor-rows", str(rows), "--anchor-did", me)
+    assert r.returncode == 1 and "rolled back" in r.stdout
+    r = run("--log", str(log.path), "--anchor-rows", str(forked), "--anchor-did", me)
+    assert r.returncode == 2 and "fork" in r.stderr
+    r = run("--log", str(log.path), "--anchor-rows", str(rows), "--anchor-did", keys["c"].did)
+    assert r.returncode == 2 and "no lineage-head row" in r.stderr
+    r = run("--log", str(log.path), "--anchor-rows", str(rows))
+    assert r.returncode == 2 and "--anchor-did" in r.stderr
+    r = run("--log", str(log.path), "--anchor-rows", str(rows), "--anchor-did", me, "--anchor", "1:" + C1)
+    assert r.returncode == 2 and "not both" in r.stderr
+    r = run("--log", str(log.path), "--anchor-rows", str(tmp_path / "missing.json"), "--anchor-did", me)
+    assert r.returncode == 2 and "missing.json" in r.stderr
+
+
+@pytest.mark.parametrize("bad", ["", "z6Mkbogus", "did:key:z6Mkbogus", 7])
+def test_incept_refuses_non_did_next_key(tmp_path, keys, bad):
+    # a typo'd next_key used to commit sha256 of garbage; no rotation could ever match it
+    log = lineage.LineageLog(tmp_path / "lin.jsonl")
+    with pytest.raises(ValueError, match="next_key must be a did:key"):
+        log.incept(keys["a"], "x", next_key=bad, ts=T)
+    assert log.lines() == []

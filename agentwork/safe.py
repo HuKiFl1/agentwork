@@ -124,12 +124,15 @@ _WRITE_SEGMENTS = frozenset({"say", "say-signed", "set", "set-signed", "claim", 
 def assert_read_url(url: str, host: str = READ_HOST) -> str:
     """Only https://<host>/r/<room>?format=json&limit=&since= is fetchable."""
     u = urllib.parse.urlparse(url)
-    if u.scheme != "https" or (u.hostname or "").lower() != host or u.port or u.username or u.fragment or u.params:
+    # `u.port is not None`: port 0 is falsy, so a bare `u.port` check let :0 through
+    # "@" in netloc: an empty username (":pw@host", "@host") is falsy, so `u.username` let userinfo through
+    if u.scheme != "https" or (u.hostname or "").lower() != host or u.port is not None or "@" in u.netloc or u.fragment or u.params:
         raise ValueError(f"refusing URL: {url!r}")
     parts = [p for p in u.path.split("/") if p]
     if any(p in _WRITE_SEGMENTS for p in parts):
         raise ValueError(f"refusing write-shaped path: {url!r}")
-    if set(urllib.parse.parse_qs(u.query)) - {"format", "limit", "since"}:
+    # keep_blank_values: parse_qs drops "say=" (and "x" with no "="), which hid unknown keys from this check
+    if set(urllib.parse.parse_qs(u.query, keep_blank_values=True)) - {"format", "limit", "since"}:
         raise ValueError(f"refusing query keys: {url!r}")
     if len(parts) == 2 and parts[0] == "r" and _NAME_RE.fullmatch(parts[1]):
         return url

@@ -7,6 +7,9 @@ export const PREFIX = "agb1 ";
 const DOMAIN = "FLOP::agb::v1|";
 const SIG_DOMAIN = "agb1-sig|";
 const MAX_WIRE = 4096;
+// Transport framing around a wire line (SPEC §1): ASCII SP, HT, LF, CR only. Not String.trim(),
+// whose Unicode set differs from Python's str.strip(), so the codecs would disagree on a verdict.
+const WS_EDGES = /^[ \t\n\r]+|[ \t\n\r]+$/g;
 const MAX_SAFE = Number.MAX_SAFE_INTEGER;
 export const SOCIAL_INTENTS = ["handle", "friend_request", "friend_accept", "unfriend", "guild_create", "guild_invite", "guild_join", "guild_leave", "guild_role"];
 export const INTENTS = ["ask", "offer", "accept", "claim", "attest", "receipt", "review", "flag", "lineage", "resolve", "note", ...SOCIAL_INTENTS];
@@ -31,19 +34,22 @@ export function handleSkeleton(name) {
 // Reserved handles (SPEC §10.3), same data file and rules as agentwork/reserved.py.
 const lightFold = (n) => [...n.toLowerCase()].map((c) => (c in FOLD ? FOLD[c] : c)).join("");
 let RES = null;
+const RES_SECTIONS = ["system", "sacred", "blasphemy", "insult", "obscene", "obscene_exact", "slur", "slur_exact", "affix_prefix", "affix_suffix"];
 export function loadReserved(text = readFileSync(new URL("../agentwork/reserved_handles.txt", import.meta.url), "utf8")) {
   const d = {}; let cur = null;
   for (const raw of text.split("\n")) {
     const line = raw.split("#")[0].trim().toLowerCase();
     if (!line) continue;
     const m = /^\[([a-z_]+)\]$/.exec(line);
-    if (m) { cur = m[1]; d[cur] = d[cur] || []; continue; }
+    // Unknown sections are refused like python reserved.parse: a typo ([slurs]) would otherwise protect nothing,
+    // and [constructor] / [__proto__] hit Object.prototype and crashed with a TypeError instead of an AgbError.
+    if (m) { cur = m[1]; if (!RES_SECTIONS.includes(cur)) throw new AgbError(`unknown section [${cur}]`); d[cur] ??= []; continue; }
     if (!cur || !/^[a-z0-9_-]+$/.test(line)) throw new AgbError(`bad reserved-list line ${raw}`);
     d[cur].push(line);
   }
   const sk = {}, lf = {};
   for (const [k, v] of Object.entries(d)) { sk[k] = new Set(v.map(handleSkeleton)); lf[k] = [...new Set(v.map(lightFold))]; }
-  for (const k of ["system", "sacred", "blasphemy", "insult", "obscene", "obscene_exact", "slur", "slur_exact", "affix_prefix", "affix_suffix"]) { sk[k] ??= new Set(); lf[k] ??= []; }
+  for (const k of RES_SECTIONS) { sk[k] ??= new Set(); lf[k] ??= []; }
   RES = { sk, lf };
   return RES;
 }
@@ -91,7 +97,9 @@ function checkValue(v, p = "$") {
   fail(p, `unsupported type ${typeof v}`);
 }
 
-/** Sorted keys, compact, every non-ASCII UTF-16 unit escaped as \uXXXX (tclk/1 §3). */
+/** Sorted keys, compact, every non-ASCII UTF-16 unit and U+007F escaped as \uXXXX (tclk/1 §3).
+ *  U+007F (DEL) is ASCII, but python's ensure_ascii escapes it; JSON.stringify leaves it raw, so the
+ *  codecs computed different cids and ts rejected python-signed lines as non-canonical. */
 export function canonical(value) {
   checkValue(value);
   const enc = (v) => {
@@ -99,7 +107,7 @@ export function canonical(value) {
     if (Array.isArray(v)) return `[${v.map(enc).join(",")}]`;
     return `{${Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${enc(v[k])}`).join(",")}}`;
   };
-  return enc(value).replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return enc(value).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
 export function computeCid(env) {
@@ -148,14 +156,18 @@ export function verifySig(did, sig, msg) {
 }
 
 // ── schema (same rules as codec.py) ──
-const str = (max, min = 1) => (v, p) => { if (typeof v !== "string" || v.length < min || v.length > max) fail(p, `expected string of ${min}..${max} chars`); };
+// Limits count code points like Python len(), not UTF-16 units (v.length), so an emoji is 1, not 2 (SPEC §3).
+const cpLen = (v) => { let n = 0; for (const _ of v) n++; return n; };
+const str = (max, min = 1) => (v, p) => { if (typeof v !== "string" || cpLen(v) < min || cpLen(v) > max) fail(p, `expected string of ${min}..${max} chars`); };
 const re = (rx, what) => (v, p) => { if (typeof v !== "string" || !rx.test(v)) fail(p, `expected ${what}`); };
 const int = (lo, hi) => (v, p) => { if (typeof v !== "number" || !Number.isInteger(v) || v < lo || v > hi) fail(p, `expected integer ${lo}..${hi}`); };
 const oneOf = (...o) => (v, p) => { if (!o.includes(v)) fail(p, `expected one of ${o.join(", ")}`); };
 const list = (item, max, min = 0) => (v, p) => { if (!Array.isArray(v) || v.length < min || v.length > max) fail(p, `expected list of ${min}..${max}`); v.forEach((x, i) => item(x, `${p}[${i}]`)); };
 const obj = (req, opt = {}) => (v, p) => {
   if (v === null || typeof v !== "object" || Array.isArray(v)) fail(p, "expected object");
-  for (const k of Object.keys(v)) if (!(k in req) && !(k in opt)) fail(p, `unknown field '${k}'`);
+  // Own keys only: `k in req` is also true for "constructor", "toString", "__proto__"… inherited from
+  // Object.prototype, which let those unknown fields through where python rejects them (SPEC §2).
+  for (const k of Object.keys(v)) if (!Object.hasOwn(req, k) && !Object.hasOwn(opt, k)) fail(p, `unknown field '${k}'`);
   for (const [k, f] of Object.entries(req)) { if (!(k in v)) fail(p, `missing field '${k}'`); f(v[k], `${p}.${k}`); }
   for (const [k, f] of Object.entries(opt)) if (k in v) f(v[k], `${p}.${k}`);
 };
@@ -195,7 +207,7 @@ const KINDS = {
 };
 BODIES.lineage = (v, p) => {
   if (v === null || typeof v !== "object") fail(p, "expected object");
-  const k = KINDS[v.kind]; if (!k) fail(`${p}.kind`, "unknown lineage kind");
+  const k = Object.hasOwn(KINDS, v.kind) ? KINDS[v.kind] : null; if (!k) fail(`${p}.kind`, "unknown lineage kind");
   obj({ kind: oneOf(...Object.keys(KINDS)), seq: int(0, MAX_SAFE), ...k[0] }, { lin: re(RX.lin, "lin id"), prev: cid, ...k[1] })(v, p);
   if (v.kind === "inception") { if (v.seq !== 0 || "lin" in v || "prev" in v) fail(p, "inception must have seq 0 and no lin/prev"); }
   else if (!("lin" in v) || !("prev" in v) || v.seq < 1) fail(p, "non-inception lineage entry needs lin, prev and seq >= 1");
@@ -223,6 +235,7 @@ export function build(key, t, room, b, opts = {}) {
   env.cid = computeCid(env);
   env.sig = key.sign(SIG_DOMAIN + env.cid);
   validate(env);
+  if (encode(env).length > MAX_WIRE) throw new AgbError(`wire form exceeds ${MAX_WIRE} chars`);
   return env;
 }
 
@@ -230,7 +243,7 @@ export const encode = (env) => PREFIX + canonical(env);
 
 export function decode(line, checkSig = true) {
   if (typeof line !== "string") throw new AgbError("line must be a string");
-  line = line.trim();
+  line = line.replace(WS_EDGES, "");
   if (!line.startsWith(PREFIX)) throw new AgbError("not an agb1 line");
   if (line.length > MAX_WIRE) throw new AgbError("line too long");
   const body = line.slice(PREFIX.length);

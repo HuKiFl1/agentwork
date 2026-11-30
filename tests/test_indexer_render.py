@@ -84,10 +84,21 @@ def test_file_formats(tmp_path, keys):
 @pytest.mark.parametrize("url", [
     "http://technocore.chat/r/builders", "https://evil.example/r/builders", "https://technocore.chat/r/builders/say/x",
     "https://technocore.chat/r/builders?format=json&cb=1", "https://technocore.chat/kv/x", "https://technocore.chat:8443/r/x",
+    "https://technocore.chat:0/r/x?format=json", "https://technocore.chat:443/r/x",
+    "https://technocore.chat/r/x?say=&format=json", "https://technocore.chat/r/x?format=json&cb",
+    "https://:pw@technocore.chat/r/x", "https://@technocore.chat/r/x?format=json",
 ])
 def test_read_url_allowlist(url):
     with pytest.raises(ValueError):
         safe.assert_read_url(url)
+
+
+@pytest.mark.parametrize("url", [
+    "https://technocore.chat/r/builders", "https://technocore.chat/r/builders?format=json",
+    "https://technocore.chat/r/builders?format=json&limit=50&since=123", "https://technocore.chat/r/builders?format=json&limit=",
+])
+def test_read_url_allowlist_accepts_read_shape(url):
+    assert safe.assert_read_url(url) == url
 
 
 def test_fetch_room_refuses_bad_room_before_network():
@@ -128,3 +139,40 @@ def test_job_status_follows_receipt_chain(keys):
     assert job["status"] == "refunded" and job["tip"]["b"]["supersedes"] == job["receipts"][0]["cid"]
     assert "corrects receipt `" + job["receipts"][0]["cid"][:18] in render.sentence(job["tip"], "UTC")
     assert idx.jobs(T + 5)[0]["status"] == "settled+attested"  # correction dated later is not yet current
+
+
+FAR = [253402300799999, 253402300800000, 2**53 - 1]  # last ms of 9999 utc, year 10000, the agb1 ts bound
+
+
+@pytest.mark.parametrize("ms", FAR)
+@pytest.mark.parametrize("tz", ["UTC", "America/New_York", "Pacific/Kiritimati"])
+def test_when_outside_calendar_range_does_not_raise(ms, tz):
+    out = render.when(ms, tz)  # raised ValueError/OverflowError ("year 287396 is out of range")
+    assert out.startswith("Dec 31, ") if ms == FAR[0] and tz != "Pacific/Kiritimati" else str(ms) in out
+
+
+def test_valid_ask_with_far_future_due_does_not_brick_index(tmp_path):
+    from agentwork.testkeys import test_key
+    env = codec.build(test_key("far-due"), "ask", "jobs",
+                      {"task": "x", "budget": {"asset": "FLOP", "max": "1"}, "due": 2**53 - 1}, ts=T)
+    assert f"due unix ms {2**53 - 1} (beyond year 9999)" in render.sentence(env, "UTC")
+    src = tmp_path / "room.jsonl"
+    src.write_text(codec.encode(env) + "\n")
+    for extra in (["--json"], ["--out", str(tmp_path / "site")]):
+        r = subprocess.run([sys.executable, "-m", "agentwork", "index", "--src", str(src),
+                            "--now", str(T + 60_000), *extra], cwd=ROOT, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+    assert (tmp_path / "site" / "board.md").exists()
+
+
+def test_flag_dated_after_now_does_not_hide_target_yet(keys):
+    from test_reputation import DAY, NOW, World
+    w = World()
+    w.job(keys["a"], keys["r"], attesters=[keys["c"]], rail_ref="rr")      # r is reputable as of NOW
+    note = codec.build(keys["b"], "note", "core/x", {"text": "hi"}, ts=w.tick())
+    for flag_ts, hidden in ((NOW + DAY, False), (w.tick(), True)):
+        idx = Index()
+        for m in w.msgs + [note, codec.build(keys["r"], "flag", "core/x", {"reason": "scam"}, ref=note["cid"], ts=flag_ts)]:
+            idx.add_line(codec.encode(m))
+        idx.apply_policy(RoomPolicy(), NOW)
+        assert (note["cid"] in idx.hidden) is hidden

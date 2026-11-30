@@ -16,11 +16,13 @@ Anti-abuse (all parameters explicit, apps may publish others):
 
 Rate windows use each signer's clock forced non-decreasing in log order (backdating does not
 reopen a window), and social messages dated more than `max_future_ms` past `now` are ignored.
+Any other message dated that far ahead neither advances the signer's clock nor counts as activity
+for the handle lapse.
 """
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Callable, Iterable
 
 from . import codec, reserved
@@ -43,6 +45,21 @@ class Params:
     guild_creates_per_30d: int = 3
     max_future_ms: int = 5 * 60_000
     guild_cap_frac: float = 0.40
+
+    def __post_init__(self):
+        # Like reputation.Params: refuse knobs that silently invert the rules. A negative
+        # max_future_ms rejected every message as forward-dated, a negative cooldown or ttl let
+        # renames/re-requests skip their wait, and a float/bool count (python bool is an int)
+        # compared as 0/1 instead of failing. Counts and windows must be ints >= 0.
+        import math
+        for f in fields(self):
+            v = getattr(self, f.name)
+            if f.name == "guild_cap_frac":
+                if (not isinstance(v, (int, float)) or isinstance(v, bool)
+                        or not math.isfinite(v) or not 0 < v <= 1):
+                    raise ValueError(f"Params.guild_cap_frac must be in (0, 1], got {v!r}")
+            elif not isinstance(v, int) or isinstance(v, bool) or v < 0:
+                raise ValueError(f"Params.{f.name} must be an int >= 0, got {v!r}")
 
 
 def gid_of(create_cid: str) -> str:
@@ -171,11 +188,13 @@ def compute(messages: Iterable[dict], now_ms: int, order_key: Callable[[dict], t
     for m in msgs:
         t, b, me = m["t"], m["b"], m["from"]
         eff = max(m["ts"], clock.get(me, 0))
-        if t in SOCIAL and m["ts"] > now_ms + p.max_future_ms:
+        future = m["ts"] > now_ms + p.max_future_ms
+        if t in SOCIAL and future:
             ign(m, "future-dated")
             continue
-        clock[me] = eff
-        last_seen[me] = eff
+        if not future:      # a forward-dated ask/note must not move the signer's clock or keep a handle alive
+            clock[me] = eff
+            last_seen[me] = eff
         if t in ("ask", "offer", "claim") and "guild" in b:
             g = soc.guilds.get(b["guild"])
             soc.party[m["cid"]] = b["guild"] if g and not g.disbanded and me in g.members else None

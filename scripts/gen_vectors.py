@@ -34,6 +34,15 @@ valid.append(vec("offer", bob, "bob", "offer", "core/builders",
                  ref=valid[0]["cid"], dt=60000, n="0000000000000003"))
 valid.append(vec("lineage-inception", alice, "alice", "lineage", "lineage",
                  {"kind": "inception", "seq": 0, "purpose": "test lineage"}, n="0000000000000004"))
+# String limits count Unicode code points (SPEC §3), not UTF-16 units: 140 astral chars (280 units)
+# is exactly at the friend_request note limit in both codecs; 141 is over it in both.
+ASTRAL = "\U0001F680"
+valid.append(vec("note-limit-astral", alice, "alice", "friend_request", "core/builders",
+                 {"to": bob.did, "note": ASTRAL * 140}, n="0000000000000005"))
+# U+007F (DEL) is ASCII but not printable: python's ensure_ascii escapes it as \u007f, and so must ts,
+# or the codecs compute different cids and ts rejects a python-signed line as non-canonical (SPEC §1).
+valid.append(vec("note-del", alice, "alice", "note", "core/builders",
+                 {"text": "del\x7fhere ~ \x1f end"}, n="0000000000000006"))
 
 w0 = valid[0]["wire"]
 env0 = json.loads(w0[5:])
@@ -53,7 +62,41 @@ invalid = [
     {"name": "missing-ref-on-offer", "line": "agb1 " + codec.canonical({k: v for k, v in json.loads(valid[2]["wire"][5:]).items() if k != "ref"})},
     {"name": "wrong-prefix", "line": "agb2 " + w0[5:]},
     {"name": "schema-mismatch", "line": mutate(lambda e: e.update(s="agb.offer/1"))},
+    {"name": "note-over-limit-astral", "line": codec.PREFIX + codec.canonical(
+        (lambda e: (e.update(cid=codec.compute_cid(e), sig=alice.sign(codec.SIG_DOMAIN + codec.compute_cid(e).encode("ascii"))), e)[1])(
+            {"t": "friend_request", "s": "agb.friend_request/1", "from": alice.did, "ts": TS, "n": "0000000000000006",
+             "room": "core/builders", "b": {"to": bob.did, "note": ASTRAL * 141}}))},
 ]
+def resigned(f, base=w0, key=alice):
+    """Mutate, then recompute cid and re-sign, so the field under test is the only defect."""
+    e = json.loads(base[5:]); f(e); e.pop("cid"); e.pop("sig")
+    e["cid"] = codec.compute_cid(e)
+    e["sig"] = key.sign(codec.SIG_DOMAIN + e["cid"].encode("ascii"))
+    return codec.PREFIX + codec.canonical(e)
+
+
+# Unknown fields named like Object.prototype members (SPEC §2) are unknown fields like any other.
+# A JS validator that tests membership with `k in schema` sees them as inherited and lets them through.
+for where, name in (("b", "constructor"), ("b", "toString"), ("b", "hasOwnProperty"), ("b", "__proto__"),
+                    ("envelope", "valueOf"), ("envelope", "constructor"), ("envelope", "isPrototypeOf")):
+    tgt = (lambda e: e["b"]) if where == "b" else (lambda e: e)
+    invalid.append({"name": f"unknown-{where}-key-{name}-signed",
+                    "line": resigned(lambda e, tgt=tgt, name=name: tgt(e).__setitem__(name, "x"))})
+lin0 = valid[3]["wire"]
+invalid.append({"name": "unknown-lineage-key-constructor-signed",
+                "line": resigned(lambda e: e["b"].__setitem__("constructor", "x"), base=lin0)})
+# A lineage kind that is not a string (SPEC §6) is a malformed body, not a crash: python looked it up
+# in a dict and raised TypeError (unhashable) on a list or object, out of decode, verify_line and indexers.
+for name, kind in (("list", ["entry"]), ("object", {"entry": 1}), ("int", 1), ("null", None)):
+    invalid.append({"name": f"lineage-kind-{name}-signed",
+                    "line": resigned(lambda e, kind=kind: e["b"].__setitem__("kind", kind), base=lin0)})
+# Only ASCII SP/HT/LF/CR around a line are transport framing (SPEC §1). Any other padding is
+# rejected, so Python str.strip() and JS String.trim() (different sets) cannot disagree on a verdict.
+for name, pad in (("pad-file-separator", "\x1c"), ("pad-unit-separator", "\x1f"), ("pad-next-line", "\x85"),
+                  ("pad-nbsp", "\u00a0"), ("pad-line-separator", "\u2028"), ("pad-ideographic-space", "\u3000"),
+                  ("pad-bom", "\ufeff"), ("pad-vertical-tab", "\x0b"), ("pad-form-feed", "\x0c")):
+    invalid.append({"name": name, "line": pad + w0 + pad})
+    invalid.append({"name": name + "-leading", "line": pad + w0})
 out = {"spec": "agb1", "version": 1,
        "keys": "seed = sha256(utf8('agentwork public test key: ' + key_label)); PUBLIC TEST KEYS",
        "cid": "0x + sha256('FLOP::agb::v1|' + canonical_core)", "sig_message": "'agb1-sig|' + cid",

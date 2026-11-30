@@ -110,6 +110,47 @@
    "cid": "0xb0a0dba0a76183845c3314be3f7a27fd4468739d73bbc709a329379dff9ae88b",
    "sig": "wDsA_dQGJYxXqOxVHEFIifxXjYpYFlU-iY4AGA0i_wA5lOkoM1pknjk4X-U7938UCTSTY3Ilz8YI4EvQMvpkBQ",
    "wire": "agb1 {\"b\":{\"kind\":\"inception\",\"purpose\":\"test lineage\",\"seq\":0},\"cid\":\"0xb0a0dba0a76183845c3314be3f7a27fd4468739d73bbc709a329379dff9ae88b\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"n\":\"0000000000000004\",\"room\":\"lineage\",\"s\":\"agb.lineage/1\",\"sig\":\"wDsA_dQGJYxXqOxVHEFIifxXjYpYFlU-iY4AGA0i_wA5lOkoM1pknjk4X-U7938UCTSTY3Ilz8YI4EvQMvpkBQ\",\"t\":\"lineage\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "note-limit-astral",
+   "key_label": "alice",
+   "did": "did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o",
+   "core": {
+    "t": "friend_request",
+    "s": "agb.friend_request/1",
+    "from": "did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o",
+    "ts": 1795000000000,
+    "n": "0000000000000005",
+    "room": "core/builders",
+    "b": {
+     "to": "did:key:z6MkrW1ZdVPzDo4Vu2uUCgpf7nBytpMh9BwVNuuLfeiXoHrY",
+     "note": "\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80"
+    }
+   },
+   "canonical_core": "{\"b\":{\"note\":\"\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\",\"to\":\"did:key:z6MkrW1ZdVPzDo4Vu2uUCgpf7nBytpMh9BwVNuuLfeiXoHrY\"},\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"n\":\"0000000000000005\",\"room\":\"core/builders\",\"s\":\"agb.friend_request/1\",\"t\":\"friend_request\",\"ts\":1795000000000}",
+   "cid": "0x3e2983031733e564b3675a948468c10be063e2247ed7cd9ce6f4d8e68c941787",
+   "sig": "D4iQ7UPbLBkCFf7uQ2hUWVFDCSbR_MYDn9tw7Hi5qIXH4X--NG-YViR3utt5B9ZEvM3U7yhGln4ZLHiknuvsCg",
+   "wire": "agb1 {\"b\":{\"note\":\"\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\",\"to\":\"did:key:z6MkrW1ZdVPzDo4Vu2uUCgpf7nBytpMh9BwVNuuLfeiXoHrY\"},\"cid\":\"0x3e2983031733e564b3675a948468c10be063e2247ed7cd9ce6f4d8e68c941787\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"n\":\"0000000000000005\",\"room\":\"core/builders\",\"s\":\"agb.friend_request/1\",\"sig\":\"D4iQ7UPbLBkCFf7uQ2hUWVFDCSbR_MYDn9tw7Hi5qIXH4X--NG-YViR3utt5B9ZEvM3U7yhGln4ZLHiknuvsCg\",\"t\":\"friend_request\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "note-del",
+   "key_label": "alice",
+   "did": "did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o",
+   "core": {
+    "t": "note",
+    "s": "agb.note/1",
+    "from": "did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o",
+    "ts": 1795000000000,
+    "n": "0000000000000006",
+    "room": "core/builders",
+    "b": {
+     "text": "del\u007fhere ~ \u001f end"
+    }
+   },
+   "canonical_core": "{\"b\":{\"text\":\"del\\u007fhere ~ \\u001f end\"},\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"n\":\"0000000000000006\",\"room\":\"core/builders\",\"s\":\"agb.note/1\",\"t\":\"note\",\"ts\":1795000000000}",
+   "cid": "0x91f569e85bbb582cb475cf44456e1e1545ffc4c4b24792b461da3f4b817cbfbe",
+   "sig": "45kNlRZGB5qJNMMJi8dRbLWZhjR-eXQnCURH5BRGOBtv2w2s1gzIRKtRzqHM1YxuEmVIMqcyMOnrFy7lu6FiBg",
+   "wire": "agb1 {\"b\":{\"text\":\"del\\u007fhere ~ \\u001f end\"},\"cid\":\"0x91f569e85bbb582cb475cf44456e1e1545ffc4c4b24792b461da3f4b817cbfbe\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"n\":\"0000000000000006\",\"room\":\"core/builders\",\"s\":\"agb.note/1\",\"sig\":\"45kNlRZGB5qJNMMJi8dRbLWZhjR-eXQnCURH5BRGOBtv2w2s1gzIRKtRzqHM1YxuEmVIMqcyMOnrFy7lu6FiBg\",\"t\":\"note\",\"ts\":1795000000000}"
   }
  ],
  "invalid": [
@@ -148,6 +189,130 @@
   {
    "name": "schema-mismatch",
    "line": "agb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.offer/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "note-over-limit-astral",
+   "line": "agb1 {\"b\":{\"note\":\"\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\\ud83d\\ude80\",\"to\":\"did:key:z6MkrW1ZdVPzDo4Vu2uUCgpf7nBytpMh9BwVNuuLfeiXoHrY\"},\"cid\":\"0xeeac12484c4e556074a077e0add30118328c6aa398aa70abbbb3b8d31b298d6a\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"n\":\"0000000000000006\",\"room\":\"core/builders\",\"s\":\"agb.friend_request/1\",\"sig\":\"ZECIe02bIzTRgsL_jypB2TGq_uq1mmSM6vxw87SY_PjIK1wTyzDFHU3J0ZnMAKc1tWmxdk7YjQ8SLsHerthABg\",\"t\":\"friend_request\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "unknown-b-key-constructor-signed",
+   "line": "agb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"constructor\":\"x\",\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0x52f2729c66b7149c1df17d8a50acb4468eb6e9c044cadaa82beb948317794cc4\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"31vSVH0ayq5sP2eFw5XfH22AsN0E1bJGbCVFdrU_wpuEk8Tl4aY_ArwO6buWczWS2ky1VHK0cjK-1F_Qgc44Cg\",\"t\":\"ask\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "unknown-b-key-toString-signed",
+   "line": "agb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\",\"toString\":\"x\"},\"cid\":\"0x9938cf32ed1d539499f0c8139137586545c982ba61184d4399eba379a5852524\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"lbnkjX4HN8N_QLilCMXGJFYDYjX9PWP4o1dVBhDAJ_5ZDivDImrHEDcI9RDf2YkevOKSyssVyDbX4JwrWlUPBQ\",\"t\":\"ask\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "unknown-b-key-hasOwnProperty-signed",
+   "line": "agb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"hasOwnProperty\":\"x\",\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0x1e6f8c74fb3cf26df107e3384c88f2fc0d1eaf2c831e1e34b8ad346c61b29cfb\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"ZwZsBBSnQlh2bo6C6blj8yNpynCbzvNSr3FsSEYF2c2frV2g8AqpiRm56_1c5aeEHs7W9LbEw2RlooCpHIf3AQ\",\"t\":\"ask\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "unknown-b-key-__proto__-signed",
+   "line": "agb1 {\"b\":{\"__proto__\":\"x\",\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xa7b980859ae98f7270225f848cbba65bb0a62c8fff7f80da2993c3f9bafe1585\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"CgkTCUTO8f_EGQzkb7r9TVRAvFSyDoGbaX_F7n_SMje5VUqRngC-9w2d9XCNgCfEdU-zGJcSQmrMJQqmCDV9CQ\",\"t\":\"ask\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "unknown-envelope-key-valueOf-signed",
+   "line": "agb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0x82b9b20e52aa2c10e6010cd800711bfe9a5ca21a0d1c629c9d6d8fae8b7ec9ed\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"qEbZ_dG25nn7yyehsKR1rEH6eC90gq761A3rgQjzuXpNlu2KWSvR9wEKtgzuNsXXKJ9q1fnPQRtpX8ot8FIhAQ\",\"t\":\"ask\",\"ts\":1795000000000,\"valueOf\":\"x\"}"
+  },
+  {
+   "name": "unknown-envelope-key-constructor-signed",
+   "line": "agb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xf2427277b21e3a0a51f71c08f33b5ebced62cd324cb6d6da384754b378c37c92\",\"constructor\":\"x\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"HrJLNUgbFDSx48VGnAkTWot8R7poGhAU8ig5Qmt-C8Are-Mf0OOhzh1cYm-Eh4qaQqPgD-75R5wATWF0lTNOCg\",\"t\":\"ask\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "unknown-envelope-key-isPrototypeOf-signed",
+   "line": "agb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0x57c8ce5def4f13a8704f4887d9432db9c8fc516b5e0a346c44c84b496b6ffd25\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"isPrototypeOf\":\"x\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"VWueC6_k0aajlaAhjbMNCikiOd8PDcfQ3pxfHDb5xCxiEjFrH76-i8B5h3eOPpG0frsSbJkPmyRYvBT-EdEFDQ\",\"t\":\"ask\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "unknown-lineage-key-constructor-signed",
+   "line": "agb1 {\"b\":{\"constructor\":\"x\",\"kind\":\"inception\",\"purpose\":\"test lineage\",\"seq\":0},\"cid\":\"0x3260cf7565e763c5dc04c32fdb8458af7f4d5d0e887f5fe7de2ff73b121f7b9d\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"n\":\"0000000000000004\",\"room\":\"lineage\",\"s\":\"agb.lineage/1\",\"sig\":\"CS2DlG2lvv7oKdul3MB5SQeAWfe6VzPBNhOZf3CEXmx2Ov4kdebZKDsejk4m1y1f98CK63s0a9Vq12j-tZhHCQ\",\"t\":\"lineage\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "lineage-kind-list-signed",
+   "line": "agb1 {\"b\":{\"kind\":[\"entry\"],\"purpose\":\"test lineage\",\"seq\":0},\"cid\":\"0xabf81f955a2924a2f0f8eb24d7a1fff2b384c4338d341c1c7e45f3826188b78f\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"n\":\"0000000000000004\",\"room\":\"lineage\",\"s\":\"agb.lineage/1\",\"sig\":\"0xPmJ1edAp51Iw6lLW9zL4tMhAGdluHS7xmzUeRP-qZ2ELJAyhyN7rVTzwUAcbfyf3vJyPO89UMrjCN8fsSFCQ\",\"t\":\"lineage\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "lineage-kind-object-signed",
+   "line": "agb1 {\"b\":{\"kind\":{\"entry\":1},\"purpose\":\"test lineage\",\"seq\":0},\"cid\":\"0x8a3d885f0b2df6ff2df149f9df2398eb00d43e5ee52c305f27ff5ef8a07f8cce\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"n\":\"0000000000000004\",\"room\":\"lineage\",\"s\":\"agb.lineage/1\",\"sig\":\"phRabYQtgv5dDgcPwQwE5vxKRgM5tI0sDZUDSs8wzrfc9JBrr1ZpJUH21kZTG2OU9f8wp2vLtuqqIIMCkT-eAQ\",\"t\":\"lineage\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "lineage-kind-int-signed",
+   "line": "agb1 {\"b\":{\"kind\":1,\"purpose\":\"test lineage\",\"seq\":0},\"cid\":\"0x7bbec8105e57418b10e818756509e995643187c477c7d63fe451191e941afdcd\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"n\":\"0000000000000004\",\"room\":\"lineage\",\"s\":\"agb.lineage/1\",\"sig\":\"Q-tBhOyuA9twd5G45iYu9PG2_BvrTntrmTcqRKHz7AP8CdW1xuQRCwZ8tYk13whMdnmt1GWrfRWWlUKql9ytAw\",\"t\":\"lineage\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "lineage-kind-null-signed",
+   "line": "agb1 {\"b\":{\"kind\":null,\"purpose\":\"test lineage\",\"seq\":0},\"cid\":\"0xdf911907deb4c35fe4db5a6cc580caac336e966e811b66003abb9d63a4852249\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"n\":\"0000000000000004\",\"room\":\"lineage\",\"s\":\"agb.lineage/1\",\"sig\":\"nweluUN2oMKUXHP1UUydaxls8wJdlaHTS_tSOmFQyBkhBy69-jPfWy6NmrGZaLI5fSZNVjfQ9u8SJ5puaFcWBw\",\"t\":\"lineage\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "pad-file-separator",
+   "line": "\u001cagb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}\u001c"
+  },
+  {
+   "name": "pad-file-separator-leading",
+   "line": "\u001cagb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "pad-unit-separator",
+   "line": "\u001fagb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}\u001f"
+  },
+  {
+   "name": "pad-unit-separator-leading",
+   "line": "\u001fagb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "pad-next-line",
+   "line": "\u0085agb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}\u0085"
+  },
+  {
+   "name": "pad-next-line-leading",
+   "line": "\u0085agb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "pad-nbsp",
+   "line": "\u00a0agb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}\u00a0"
+  },
+  {
+   "name": "pad-nbsp-leading",
+   "line": "\u00a0agb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "pad-line-separator",
+   "line": "\u2028agb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}\u2028"
+  },
+  {
+   "name": "pad-line-separator-leading",
+   "line": "\u2028agb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "pad-ideographic-space",
+   "line": "\u3000agb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}\u3000"
+  },
+  {
+   "name": "pad-ideographic-space-leading",
+   "line": "\u3000agb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "pad-bom",
+   "line": "\ufeffagb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}\ufeff"
+  },
+  {
+   "name": "pad-bom-leading",
+   "line": "\ufeffagb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "pad-vertical-tab",
+   "line": "\u000bagb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}\u000b"
+  },
+  {
+   "name": "pad-vertical-tab-leading",
+   "line": "\u000bagb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}"
+  },
+  {
+   "name": "pad-form-feed",
+   "line": "\fagb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}\f"
+  },
+  {
+   "name": "pad-form-feed-leading",
+   "line": "\fagb1 {\"b\":{\"budget\":{\"asset\":\"FLOP\",\"max\":\"2000000000000000000\",\"net\":\"flop-testnet\"},\"due\":1795001800000,\"task\":\"Review diff of tclk PR 160; 200 words; list risks\"},\"cid\":\"0xc3969a1cca6eea91e45647ea93e827a91819f647b4137f3531501ee3ca65bd07\",\"from\":\"did:key:z6MkpyMkiYdhhWsbRQ6eRQkpg5eptr4cfpNgrUvSnaCdTC9o\",\"k\":[\"review\",\"tclk\"],\"lang\":\"en\",\"n\":\"0000000000000001\",\"room\":\"core/builders\",\"s\":\"agb.ask/1\",\"sig\":\"QeyL7-EQu67bJDXgoJCrlAhWDnmdvv3hwLhArHE8pT0h011A3-ak_PJgM-aqYtiscoPYJ47wF8jxtCWw4tM4Dw\",\"t\":\"ask\",\"ts\":1795000000000}"
   }
  ]
 }

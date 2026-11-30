@@ -31,6 +31,8 @@ attestation majority drops a receipt the same way. Both the original and the cor
 stay in the log, so the history shows what was claimed and what replaced it. A payer can
 only ever move one counterparty's share, which `cap_frac` already bounds.
 
+Receipts, attestations and flags dated after `now_ms` are not applied yet (as-of semantics).
+
 Everything is recomputable by anyone from the same log; parameters are explicit.
 """
 from __future__ import annotations
@@ -58,6 +60,29 @@ class Params:
     verified_settlements: frozenset | None = None  # set of (rail, railRef) seen on-rail
     flag_step: float = 0.10
     flag_max: float = 0.50
+
+    def __post_init__(self):
+        # Refuse knobs that silently invert or disable the rules instead of scoring with them:
+        # half_life_ms=0 raised ZeroDivisionError mid-score, cap_frac=NaN made min(c, NaN*total)
+        # return c (no counterparty cap), a negative flag_step made flags *raise* a score, and
+        # flag_max > 1 drove flagged scores negative. bool is excluded (python bool is an int).
+        def num(v):
+            return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+        for k in ("window_ms", "half_life_ms", "pair_window_ms"):
+            v = getattr(self, k)
+            if not num(v) or v <= 0:
+                raise ValueError(f"Params.{k} must be a positive finite number, got {v!r}")
+        if not num(self.cap_frac) or not 0 < self.cap_frac <= 1:
+            raise ValueError(f"Params.cap_frac must be in (0, 1], got {self.cap_frac!r}")
+        for k in ("flag_step", "flag_max"):
+            v = getattr(self, k)
+            if not num(v) or not 0 <= v <= 1:
+                raise ValueError(f"Params.{k} must be in [0, 1], got {v!r}")
+        if not num(self.min_attester_score) or self.min_attester_score < 0:
+            raise ValueError(f"Params.min_attester_score must be >= 0, got {self.min_attester_score!r}")
+        for a, d in dict(self.decimals).items():
+            if not isinstance(d, int) or isinstance(d, bool) or not 0 <= d <= 77:
+                raise ValueError(f"Params.decimals[{a!r}] must be an int in 0..77, got {d!r}")
 
 
 @dataclass
@@ -124,7 +149,7 @@ receipt_tips = _receipt_tips  # public: the indexer uses the same chain rule for
 def _qualifying_receipts(idx: dict[str, dict], now_ms: int, p: Params, attester_ok) -> list[dict]:
     attests: dict[str, list[dict]] = defaultdict(list)
     for m in idx.values():
-        if m["t"] == "attest":
+        if m["t"] == "attest" and m["ts"] <= now_ms:   # like receipts: not signed yet as of now
             attests[m["ref"]].append(m)
     current = _receipt_tips(idx, now_ms)
     out = []
@@ -202,9 +227,11 @@ def compute(messages: Iterable[dict], now_ms: int, params: Params | None = None)
     # flags: only distinct flaggers with pass-1 score > 0 count (empty sybil DIDs can't grief)
     flaggers: dict[str, set] = defaultdict(set)
     for m in idx.values():
-        if m["t"] == "flag" and m["b"]["reason"] in ("spam", "scam", "abuse", "injection"):
+        if m["t"] == "flag" and m["ts"] <= now_ms and m["b"]["reason"] in ("spam", "scam", "abuse", "injection"):
             target = idx.get(m["ref"])
-            if target and target["from"] != m["from"] and pass1.get(m["from"], Rep("")).score > 0:
+            # as-of: a target dated after now_ms is not in the log yet, so it cannot be flagged yet
+            if (target and target["ts"] <= now_ms and target["from"] != m["from"]
+                    and pass1.get(m["from"], Rep("")).score > 0):
                 flaggers[target["from"]].add(m["from"])
     for did, who in flaggers.items():
         rep = reps.setdefault(did, Rep(did))
@@ -215,3 +242,56 @@ def compute(messages: Iterable[dict], now_ms: int, params: Params | None = None)
 
 def get(reps: dict[str, Rep], did: str) -> dict:
     return reps.get(did, Rep(did)).to_json()
+
+
+def find_rings(messages: Iterable[dict], now_ms: int, params: Params | None = None,
+               min_len: int = 2, max_len: int = 5, budget: int = 20_000) -> list[dict]:
+    """Diagnostic, pure: list tight receipt rings (A pays B pays ... pays A) among DIDs.
+
+    Report only; scores are unchanged. An edge payer -> payee is the *current* receipt tip
+    (see "Corrections") with outcome `settled`, a non-blank `railRef`, payer != payee, inside
+    `params.window_ms`, and claim-linked to the payee when `params.require_claim_link`.
+    Attestations are not required: in-ring attesters are exactly what a ring would fake.
+
+    Returns each simple directed cycle of `min_len..max_len` distinct DIDs once, rotated so
+    the smallest DID comes first, as {"dids": [...], "len": n, "receipts": k} where k counts
+    the edge receipts along the cycle. Sorted by (len, dids). `min_len=2` includes reciprocal
+    pairs (A <-> B). DFS expansions are capped at `budget` in total, so the result is a
+    deterministic lower bound on huge graphs.
+    """
+    p = params or Params()
+    if min_len < 2 or max_len < min_len:
+        raise ValueError("need 2 <= min_len <= max_len")
+    idx = _valid(messages)
+    edges: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for m in _receipt_tips(idx, now_ms).values():
+        b = m["b"]
+        payer, payee = m["from"], b["payee"]
+        if b["outcome"] != "settled" or payer == payee or not b["railRef"].strip():
+            continue
+        if not (now_ms - p.window_ms <= m["ts"] <= now_ms):
+            continue
+        if p.require_claim_link:
+            claim = idx.get(m["ref"])
+            if not claim or claim["t"] != "claim" or claim["from"] != payee:
+                continue
+        edges[payer][payee] += 1
+    out: list[dict] = []
+    left = budget
+    for start in sorted(edges):
+        # only visit DIDs greater than start, so each cycle is found once (from its smallest DID)
+        stack = [(start, [start], sorted(n for n in edges[start] if n >= start))]
+        while stack and left > 0:
+            node, path, nxt = stack[-1]
+            if not nxt:
+                stack.pop()
+                continue
+            n = nxt.pop(0)
+            left -= 1
+            if n == start:
+                if len(path) >= min_len:
+                    k = sum(edges[a][b] for a, b in zip(path, path[1:] + [start]))
+                    out.append({"dids": list(path), "len": len(path), "receipts": k})
+            elif n not in path and len(path) < max_len:
+                stack.append((n, path + [n], sorted(x for x in edges.get(n, {}) if x >= start)))
+    return sorted(out, key=lambda r: (r["len"], r["dids"]))

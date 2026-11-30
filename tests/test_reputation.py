@@ -128,13 +128,13 @@ def test_flags_only_from_reputable(keys):
     for i, p in enumerate(payers):
         rc = w.job(p, keys["b"], attesters=[keys["c"]], rail_ref=f"x{i}")
     base = score(w.scores(), keys["b"])
-    note = codec.build(keys["b"], "note", R, {"text": "hi"})
+    note = codec.build(keys["b"], "note", R, {"text": "hi"}, ts=w.tick())
     w.msgs.append(note)
     for _ in range(5):
-        w.msgs.append(codec.build(SigningKey.generate(), "flag", R, {"reason": "scam"}, ref=note["cid"]))
+        w.msgs.append(codec.build(SigningKey.generate(), "flag", R, {"reason": "scam"}, ref=note["cid"], ts=w.tick()))
     assert math.isclose(score(w.scores(), keys["b"]), base)
     w.job(keys["a"], keys["r"], attesters=[keys["c"]], rail_ref="rr")      # r becomes reputable
-    w.msgs.append(codec.build(keys["r"], "flag", R, {"reason": "scam"}, ref=note["cid"]))
+    w.msgs.append(codec.build(keys["r"], "flag", R, {"reason": "scam"}, ref=note["cid"], ts=w.tick()))
     reps = w.scores()
     assert math.isclose(score(reps, keys["b"]), base * 0.9) and reps[keys["b"].did].flags == 1
 
@@ -221,3 +221,56 @@ def test_correction_naming_stale_receipt_is_ignored(keys):
     before = score(w.scores(), keys["b"])
     _correct(w, keys["a"], keys["b"], rc, "refunded", dt=5000)  # names the first receipt, not the tip
     assert score(w.scores(), keys["b"]) == before > 0
+
+
+def test_attest_dated_after_now_not_counted_yet(keys):
+    # like a future-dated correction: evidence signed after `now` is not part of the as-of-now score
+    w = World(); rc = w.job(keys["a"], keys["b"])
+    w.msgs.append(codec.build(keys["c"], "attest", R, {"verdict": "valid", "method": "rerun"}, ref=rc["cid"], ts=NOW + DAY))
+    assert score(w.scores(), keys["b"]) == 0
+    w2 = World(); rc2 = w2.job(keys["a"], keys["b"], attesters=[keys["c"]])
+    before = score(w2.scores(), keys["b"])
+    w2.msgs.append(codec.build(keys["d"], "attest", R, {"verdict": "invalid", "method": "rerun"}, ref=rc2["cid"], ts=NOW + DAY))
+    assert score(w2.scores(), keys["b"]) == before > 0
+
+
+def test_flag_dated_after_now_not_applied_yet(keys):
+    w = World()
+    for i in range(3):
+        w.job(SigningKey.generate(), keys["b"], attesters=[keys["c"]], rail_ref=f"x{i}")
+    w.job(keys["a"], keys["r"], attesters=[keys["c"]], rail_ref="rr")      # r is reputable
+    note = codec.build(keys["b"], "note", R, {"text": "hi"}, ts=w.tick())
+    w.msgs.append(note)
+    base = score(w.scores(), keys["b"])
+    w.msgs.append(codec.build(keys["r"], "flag", R, {"reason": "scam"}, ref=note["cid"], ts=NOW + DAY))
+    reps = w.scores()
+    assert score(reps, keys["b"]) == base > 0 and reps[keys["b"].did].flags == 0
+
+
+
+def test_params_refuse_knobs_that_invert_or_disable_rules():
+    import math as _m
+    import pytest
+    from agentwork.reputation import Params
+    bad = [dict(half_life_ms=0), dict(window_ms=-1), dict(pair_window_ms=_m.inf),
+           dict(cap_frac=_m.nan), dict(cap_frac=0), dict(cap_frac=1.5), dict(cap_frac=True),
+           dict(flag_step=-0.1), dict(flag_max=2.0), dict(flag_step=_m.nan),
+           dict(min_attester_score=-1), dict(decimals={"FLOP": -1}), dict(decimals={"FLOP": True}),
+           dict(decimals={"FLOP": 18.0})]
+    for kw in bad:
+        with pytest.raises(ValueError):
+            Params(**kw)
+    Params()  # defaults still valid
+    Params(cap_frac=1, flag_step=0, flag_max=1, decimals={"FLOP": 18, "USDC": 6})
+
+
+def test_flag_on_target_dated_after_now_not_applied_yet(keys):
+    w = World()
+    for i in range(3):
+        w.job(SigningKey.generate(), keys["b"], attesters=[keys["c"]], rail_ref=f"x{i}")
+    w.job(keys["a"], keys["r"], attesters=[keys["c"]], rail_ref="rr")      # r is reputable
+    base = score(w.scores(), keys["b"])
+    future = codec.build(keys["b"], "note", R, {"text": "later"}, ts=NOW + DAY)
+    w.msgs += [future, codec.build(keys["r"], "flag", R, {"reason": "scam"}, ref=future["cid"], ts=w.tick())]
+    reps = w.scores()
+    assert score(reps, keys["b"]) == base > 0 and reps[keys["b"].did].flags == 0

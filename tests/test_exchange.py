@@ -118,3 +118,54 @@ def test_cli_roundtrip(tmp_path, capsys):
     capsys.readouterr()
     cli.main(["ge", "guide", "--state", st, "--now", str(T0 + 2)])
     assert json.loads(capsys.readouterr().out) == {"qa": 5}
+
+
+@pytest.mark.parametrize("cat", ["code-review\n", "\ncode-review", "code-review\r", "code-review "])
+def test_category_with_trailing_newline_is_refused(cat):
+    # re.match + "$" matched before a final "\n": "code-review\n" opened a second book that never
+    # crossed "code-review" and wrote the newline into the --state event log.
+    ex = Exchange()
+    with pytest.raises(ExchangeError, match="category"):
+        ex.place("alice", "sell", cat, 1, 100, T0)
+    assert ex.events == [] and ex.offers == {}
+
+
+@pytest.mark.parametrize("ts", ["x", None, True, 1.5, -1, 2**53])
+def test_non_integer_ts_is_refused(ts):
+    # place/abort/collect took any ts; a "x" or null ts replayed from --state, then
+    # history (ts // DAY_MS) and guide (now - ts) raised TypeError on the trade it made.
+    ex = Exchange()
+    with pytest.raises(ExchangeError, match="ts must be an integer"):
+        ex.place("a", "sell", "qa", 1, 5, ts)
+    s, _ = ex.place("a", "sell", "qa", 1, 5, T0)
+    o, _ = ex.place("b", "buy", "qa", 1, 9, T0)
+    for op, oid in (("abort", o.id), ("collect", s.id)):
+        with pytest.raises(ExchangeError, match="ts must be an integer"):
+            getattr(ex, op)("a" if oid == s.id else "b", oid, ts)
+    assert len(ex.events) == 2 and ex.history("qa")[0]["volume"] == 1
+
+
+
+def test_guide_price_ignores_trades_dated_after_now():
+    import pytest
+    from agentwork.exchange import Exchange, ExchangeError
+    ex = Exchange()
+    ex.place("a", "sell", "code-review", 1, 10, 1_000)
+    ex.place("b", "buy", "code-review", 1, 10, 1_000)
+    ex.place("a", "sell", "code-review", 1, 900, 5_000_000)
+    ex.place("b", "buy", "code-review", 1, 900, 5_000_000)
+    assert ex.guide_price("code-review", now=2_000) == 10
+    assert ex.guide_price("code-review", now=500) is None
+    assert ex.guide_price("code-review", now=5_000_000) == 455  # both inside the 1-day window: VWAP
+    with pytest.raises(ExchangeError):
+        ex.guide_price("code-review", now=2_000, window_ms=-1)
+
+
+
+def test_exchange_refuses_bad_slots_and_asset():
+    import pytest
+    from agentwork.exchange import Exchange, ExchangeError
+    for kw in [dict(slots=0), dict(slots=-3), dict(slots=True), dict(slots=2.0), dict(asset=""), dict(asset="t CREDIT")]:
+        with pytest.raises(ExchangeError):
+            Exchange(**kw)
+    assert Exchange(slots=1).slots == 1

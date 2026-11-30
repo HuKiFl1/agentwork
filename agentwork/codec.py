@@ -28,6 +28,9 @@ PREFIX = "agb1 "
 DOMAIN = b"FLOP::agb::v1|"
 SIG_DOMAIN = b"agb1-sig|"
 MAX_WIRE = 4096
+# Transport framing around a wire line (SPEC §1): ASCII SP, HT, LF, CR only. Not str.strip(),
+# whose Unicode set differs from JS String.trim(), so the codecs would disagree on a verdict.
+WS = " \t\n\r"
 MAX_SAFE_INT = 2**53 - 1
 
 SOCIAL_INTENTS = ("handle", "friend_request", "friend_accept", "unfriend",
@@ -237,7 +240,9 @@ def _lineage_body(v: Any, p: str) -> None:
     if not isinstance(v, dict):
         _fail(p, "expected object")
     kind = v.get("kind")
-    if kind not in _LIN_KIND:
+    # isinstance first: a list or object kind is unhashable, and `in` on the dict raised TypeError
+    # out of decode() instead of rejecting the line (one hostile line crashed verify and indexers).
+    if not isinstance(kind, str) or kind not in _LIN_KIND:
         _fail(f"{p}.kind", f"expected one of {', '.join(LINEAGE_KINDS)}")
     req, opt = _LIN_KIND[kind]
     req = {"kind": s_enum(*LINEAGE_KINDS), "seq": s_int(0, MAX_SAFE_INT), **req}
@@ -340,7 +345,7 @@ def decode(line: str, check_sig: bool = True) -> dict:
     """Parse and fully validate one wire line. Rejects non-canonical encodings."""
     if not isinstance(line, str):
         raise AgbError("line must be a string")
-    line = line.strip()
+    line = line.strip(WS)
     if not line.startswith(PREFIX):
         raise AgbError("not an agb1 line")
     if len(line) > MAX_WIRE:
@@ -357,7 +362,7 @@ def decode(line: str, check_sig: bool = True) -> dict:
 
 
 def looks_like_agb1(text: Any) -> bool:
-    return isinstance(text, str) and text.lstrip().startswith(PREFIX)
+    return isinstance(text, str) and text.lstrip(WS).startswith(PREFIX)
 
 
 @dataclass(frozen=True)

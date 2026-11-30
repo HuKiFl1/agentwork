@@ -155,3 +155,107 @@ def test_mcp_receipt_proof_from_outbox_sources(keys, tmp_path):
     srv = Server({"AGB_SOURCES": str(src), "AGB_OUTBOX": str(tmp_path / "ob")})
     doc = srv.call("imd_receipt_proof", {"receipt": rc["cid"]})
     assert doc["threadLinked"] and doc["reviews"][0]["value"] == 1
+
+
+# re.match + "$" matched before a final "\n", so these slipped through as valid ids/keys.
+_UUID0 = "593d50fd-c801-4ac7-a85a-c4941ad2e101"
+
+
+def _binding_kwargs(**over):
+    from agentwork.testkeys import test_key
+    kw = dict(token_id="7", agent_id="9", wallet="0x" + "ab" * 20, did=test_key("nl").did,
+              issued_at_ms=NOW, nonce="0" * 16)
+    kw.update(over)
+    return kw
+
+
+def test_binding_statement_round_trips():
+    kw = _binding_kwargs()
+    out = imd.parse_binding_statement(imd.binding_statement(**kw))
+    assert out["tokenId"] == "7" and out["agentId"] == "9"
+
+
+@pytest.mark.parametrize("field,val", [("token_id", "7\n"), ("agent_id", "9\n"), ("wallet", "0x" + "ab" * 20 + "\n")])
+def test_binding_statement_refuses_trailing_newline(field, val):
+    # before: "tokenId: 7\n\nagentId: 9" was emitted for the seat holder to sign, and
+    # parse_binding_statement then refused that same text as malformed
+    with pytest.raises(imd.ImdError):
+        imd.binding_statement(**_binding_kwargs(**{field: val}))
+
+
+def test_observe_job_drops_trailing_newline_values():
+    with pytest.raises(imd.ImdError):
+        imd.observe_job({"id": _UUID0 + "\n"})
+    rec = imd.observe_job({"id": _UUID0, "paidBy": "0x" + "ab" * 20 + "\n",
+                           "nodes": [{"key": "a", "seat": {"tokenId": "7\n", "agentId": "9"}, "role": "builder\n"}]})
+    assert rec["payer"] is None
+    assert rec["nodes"][0]["seat"] == {"tokenId": None, "agentId": "9"} and rec["nodes"][0]["role"] is None
+
+
+def test_device_key_with_trailing_newline_is_refused():
+    with pytest.raises(imd.ImdError):
+        imd.did_from_device_key("ab" * 32 + "\n")
+
+
+@pytest.mark.parametrize("where,val", [
+    ("nodes", 5), ("nodes", True), ("nodes", "abc"), ("reviews", 3), ("entries", 7),
+    ("result", [1]), ("result", "x"), ("records", [1]), ("records", {"records": 5}), ("records", "x"),
+])
+def test_observe_job_ignores_wrong_shaped_containers(where, val):
+    # before: a saved public job doc with "nodes": 5 (or a list-shaped _result.json, "records": 5, ...)
+    # raised TypeError/AttributeError out of observe_job, a traceback from `agentwork imd observe`
+    # and list_imd_jobs, and one such stub in a /jobs page dropped the whole page
+    job, result, records = load("job_website.json"), load("job_website_result.json"), load("job_website_records.json")
+    if where in ("nodes", "reviews"):
+        job[where] = val
+    elif where == "entries":
+        job["reviews"][0]["entries"] = val
+    elif where == "result":
+        result = val
+    else:
+        records = val
+    rec = imd.observe_job(job, result, records)
+    assert rec["id"] == "imd:job:593d50fd-c801-4ac7-a85a-c4941ad2e101"
+    if where == "nodes":
+        assert rec["nodes"] == [] and rec["accepted"] == 0
+    if where == "reviews":
+        assert rec["reviews"] == []
+    if where == "records":
+        assert rec["workRecords"] == []
+    listing = load("jobs_list.json")
+    if where in ("nodes", "reviews"):
+        listing["jobs"].append(job)
+        assert len(imd.observe_list(listing)) == 6
+
+
+def test_cli_observe_wrong_shaped_nodes(tmp_path, capsys):
+    job = load("job_website.json")
+    job["nodes"] = 5
+    p = tmp_path / "job.json"
+    p.write_text(json.dumps(job))
+    cli(["imd", "observe", "--src", str(p)])
+    assert "0 node(s)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("val", [True, False, 1.0, 0.0])
+def test_observe_job_drops_bool_or_float_review_value(val):
+    # before: `e.get("value") in (0, 1)` let JSON true/false (python bool is an int) and 1.0/0.0
+    # through, so an observed review carried "value": true or 1.0 instead of being dropped like 7
+    job = load("job_website.json")
+    job["reviews"][1]["entries"][0]["value"] = val
+    rec = imd.observe_job(job)
+    assert all(type(r["value"]) is int and r["value"] in (0, 1) for r in rec["reviews"])
+    assert len(rec["reviews"]) == 1
+
+
+@pytest.mark.parametrize("val", [True, False, 0, -1, 2**53])
+def test_observe_job_drops_bad_chain_id(val):
+    # before: chainId was kept if isinstance(int), so true / 0 / -1 / 2^53 rode into the observed record
+    job, records = load("job_website.json"), load("job_website_records.json")
+    for r in job["reviews"]:
+        r["chainId"] = val
+    for r in records["records"]:
+        r["chainId"] = val
+    rec = imd.observe_job(job, None, records)
+    assert rec["reviews"] and all(r["chainId"] is None for r in rec["reviews"])
+    assert rec["workRecords"] and all(w["chainId"] is None for w in rec["workRecords"])

@@ -139,6 +139,42 @@ def test_future_dated_social_ignored():
     assert log.fold(now=T).ignored[e["cid"]] == "future-dated"
 
 
+YEAR = 365 * DAY
+
+
+def test_future_dated_non_social_does_not_keep_a_handle_alive():
+    """A note signed 10 years ahead is not evidence of activity now: the 365 d lapse still applies."""
+    a, m = tk("alice"), tk("mallory")
+    log = Log()
+    claim(log, m, "coolname")
+    log.add(m, "note", {"text": "still here"}, 10 * YEAR)        # forward-dated, non-social
+    take = claim(log, a, "coolname", dt=366 * DAY)
+    soc = log.fold(now=T + 367 * DAY)
+    assert take["cid"] not in soc.ignored and soc.resolve("coolname") == a.did and soc.name(m.did) is None
+
+
+def test_future_dated_non_social_does_not_stretch_invite_ttl():
+    """A founder's forward-dated note must not push their clock (and so their invites) into the future."""
+    log, gid, f, o, x = make_guild()
+    log.add(f, "note", {"text": "hello"}, 10 * YEAR)
+    inv = log.add(f, "guild_invite", {"guild": gid, "to": x.did}, 10)
+    late = log.add(x, "guild_join", {"guild": gid}, 30 * DAY, ref=inv["cid"])
+    soc = log.fold(now=T + 31 * DAY)
+    assert inv["cid"] in soc.applied
+    assert soc.ignored[late["cid"]] == "invite expired" and x.did not in soc.guilds[gid].members
+
+
+def test_future_dated_non_social_does_not_skip_rename_cooldown():
+    """Nor does it jump the signer's rate clock past the 24 h rename cooldown."""
+    a = tk("alice")
+    log = Log()
+    claim(log, a, "alice")
+    log.add(a, "note", {"text": "x"}, 10 * YEAR)
+    quick = claim(log, a, "alicia", dt=MIN)
+    soc = log.fold(now=T + DAY)
+    assert soc.ignored[quick["cid"]] == "rate limit: rename cooldown" and soc.resolve("alice") == a.did
+
+
 # ── reserved names (palmer: lock God, Jesus etc.; no blasphemy, slurs or obscenity) ──
 @pytest.mark.parametrize("name", ["G0d", "JESUS", "j3sus", "god_sucks", "god", "g0d", "gawd", "jesus", "jesus777", "realjesus",
                                   "christ", "chr1st", "yahweh", "jehovah", "allah", "a11ah", "holyspirit", "holy-spirit",
@@ -390,3 +426,17 @@ def test_mcp_refuses_reserved_handles(srv, name):
 
 def test_mcp_unknown_tag_is_error(srv):
     assert mcall(srv, "post_friend_request", {"room": "core/social", "to": "@nobody_here"})["isError"]
+
+
+
+def test_params_refuse_negative_bool_and_float_knobs():
+    import math
+    import pytest
+    from agentwork.social import Params
+    for kw in [dict(max_future_ms=-1), dict(rename_cooldown_ms=-5), dict(invite_ttl_ms=True),
+               dict(friend_requests_per_day=2.5), dict(guild_cap_frac=0), dict(guild_cap_frac=1.5),
+               dict(guild_cap_frac=math.nan), dict(guild_cap_frac=False)]:
+        with pytest.raises(ValueError):
+            Params(**kw)
+    Params()
+    Params(rename_cooldown_ms=0, guild_cap_frac=1)

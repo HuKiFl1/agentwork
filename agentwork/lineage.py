@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -51,8 +53,17 @@ class ChainReport:
         return self.__dict__.copy()
 
 
-def verify_chain(lines: list[str]) -> ChainReport:
+def verify_chain(lines: list[str], anchor: tuple[int, str] | None = None) -> ChainReport:
+    """Verify a lineage log. A valid prefix of a longer log also verifies, so a store that was
+    rolled back (truncated) cannot be told apart from an honest short log by the log alone.
+    Pass anchor=(seq, cid), a head the agent learned outside this store (a signed note, a room
+    message, a peer's copy), to also require that entry seq exists and has that cid (SPEC 6)."""
     rep = ChainReport(ok=False)
+    if anchor is not None:
+        if (not isinstance(anchor, (tuple, list)) or len(anchor) != 2 or type(anchor[0]) is not int
+                or anchor[0] < 0 or not isinstance(anchor[1], str) or not anchor[1]):
+            rep.errors.append("anchor must be (seq >= 0, cid)")
+            return rep
     envs: list[dict] = []
     commit: str | None = None
     for i, line in enumerate(l for l in lines if l.strip()):
@@ -111,8 +122,60 @@ def verify_chain(lines: list[str]) -> ChainReport:
     if not envs:
         rep.errors.append("empty log")
         return rep
+    if anchor is not None:
+        a_seq, a_cid = anchor
+        if a_seq >= len(envs):
+            rep.errors.append(f"anchor: log ends at seq {len(envs) - 1} but anchor is at seq {a_seq} (rolled back or truncated)")
+            return rep
+        if envs[a_seq]["cid"] != a_cid:
+            rep.errors.append(f"anchor: entry {a_seq} cid does not match anchor (forked or rewritten)")
+            return rep
     rep.ok, rep.entries, rep.head = True, len(envs), envs[-1]["cid"]
     return rep
+
+
+HEAD_ROW_RE = re.compile(r"lineage-head seq=(0|[1-9][0-9]{0,15}) cid=(0x[0-9a-f]{64})")
+MAX_SEQ = 2**53 - 1
+
+
+class LineageFork(ValueError):
+    """Two of the agent's own signed head rows name different cids for the same seq."""
+
+
+def anchor_from_rows(rows, own_did: str) -> tuple[int, str] | None:
+    """Read a lineage anchor (seq, cid) from already-fetched Technocore room rows (SPEC 6).
+
+    rows: a list of transport records {"from", "text", ...} as the indexer reads them, or a room
+    dump {"room", "messages": [...]}. Only rows whose "from" equals own_did count: on the signed
+    lane (/say-signed/) Technocore checked the room signature and put the signer's DID in "from".
+    A row with an explicit "signed" that is not true is ignored. The whole text must be exactly
+    "lineage-head seq=<n> cid=0x<64 hex>" (n decimal, no sign or leading zero, <= 2^53-1);
+    anything else, and every row from another sender, is ignored. Returns the highest-seq head,
+    or None when there is none. Two own rows with the same seq and different cids are a fork:
+    raises LineageFork instead of choosing one. Pure and offline: no fetching, no signing."""
+    if not isinstance(own_did, str) or not didkey.is_did(own_did):
+        raise ValueError("own_did must be a did:key")
+    if isinstance(rows, dict):
+        rows = rows.get("messages")
+    if not isinstance(rows, list):
+        raise ValueError("rows must be a list of room records or a room dump with messages")
+    heads: dict[int, str] = {}
+    for row in rows:
+        if not isinstance(row, dict) or row.get("from") != own_did:
+            continue
+        if "signed" in row and row["signed"] is not True:
+            continue
+        text = row.get("text")
+        m = HEAD_ROW_RE.fullmatch(text) if isinstance(text, str) else None
+        if not m or int(m.group(1)) > MAX_SEQ:
+            continue
+        seq, cid = int(m.group(1)), m.group(2)
+        if heads.setdefault(seq, cid) != cid:
+            raise LineageFork(f"fork: own head rows name two cids at seq {seq} ({heads[seq]} and {cid}); refusing to pick an anchor")
+    if not heads:
+        return None
+    top = max(heads)
+    return (top, heads[top])
 
 
 class LineageLog:
@@ -122,7 +185,9 @@ class LineageLog:
         self.path = Path(path)
 
     def lines(self) -> list[str]:
-        return self.path.read_text().splitlines() if self.path.exists() else []
+        # same view as verify_chain: blank lines are skipped, so append and incept never read "" as an entry
+        text = self.path.read_text(encoding="utf-8") if self.path.exists() else ""
+        return [l for l in text.splitlines() if l.strip()]
 
     def state(self) -> ChainReport:
         rep = verify_chain(self.lines())
@@ -132,34 +197,51 @@ class LineageLog:
 
     def _write(self, env: dict) -> dict:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a") as f:
-            f.write(codec.encode(env) + "\n")
+        with self.path.open("ab+") as f:
+            f.seek(0, 2)
+            sep = b""
+            if f.tell():  # a log missing its final newline would get the entry glued onto its last line
+                f.seek(-1, 2)
+                sep = b"" if f.read(1) in (b"\n", b"\r") else b"\n"
+            f.write(sep + (codec.encode(env) + "\n").encode("utf-8"))
         return env
 
     def incept(self, key: didkey.SigningKey, purpose: str, *, name: str | None = None, owner: str | None = None,
                model: str | None = None, next_key: str | None = None, ts: int | None = None) -> dict:
         if self.lines():
             raise ValueError("log already has an inception")
+        if next_key is not None and not didkey.is_did(next_key):  # a typo'd key committed an unmatchable hash: no rotation could ever verify
+            raise ValueError("next_key must be a did:key")
         b: dict = {"kind": "inception", "seq": 0, "purpose": purpose}
         for k, v in (("name", name), ("owner", owner), ("model", model)):
             if v is not None:
                 b[k] = v
-        if next_key:
+        if next_key is not None:
             b["next_key_hash"] = next_key_hash(next_key)
         return self._write(codec.build(key, "lineage", "lineage", b, ts=ts))
 
-    def append(self, key: didkey.SigningKey, kind: str, ts: int | None = None, **fields) -> dict:
+    def append(self, key: didkey.SigningKey, kind: str, /, ts: int | None = None, **fields) -> dict:
         st = self.state()
         if st.tombstoned:
             raise ValueError("lineage is tombstoned")
         if key.did != st.current_key:
             raise ValueError("key is not the lineage's current key")
+        reserved = sorted({"kind", "seq", "lin", "prev"} & fields.keys())
+        if reserved:  # chain fields are set here; letting --fields override them would write an unverifiable entry
+            raise ValueError(f"field(s) {', '.join(reserved)} are set by the log, not by the caller")
         lines = self.lines()
-        prev = json.loads(lines[-1][len(codec.PREFIX):])["cid"]
+        last = json.loads(lines[-1][len(codec.PREFIX):])
+        prev = last["cid"]
+        if ts is None:  # a clock behind the last entry (skew, restart elsewhere) must not brick appends
+            ts = max(int(time.time() * 1000), last["ts"])
         b = {"kind": kind, "seq": st.entries, "lin": st.lin, "prev": prev, **fields}
         if kind == "checkpoint" and "root" not in b:
             cids = [json.loads(l[len(codec.PREFIX):])["cid"] for l in lines]
             lo, hi = b.setdefault("from_seq", 0), b.setdefault("to_seq", len(cids) - 1)
             b["root"] = merkle_root(cids[lo:hi + 1])
         room = "lineage/" + st.lin
-        return self._write(codec.build(key, "lineage", room, b, ts=ts))
+        env = codec.build(key, "lineage", room, b, ts=ts)
+        check = verify_chain(lines + [codec.encode(env)])  # never append an entry that breaks the chain
+        if not check.ok:
+            raise ValueError("entry would not verify: " + "; ".join(check.errors))
+        return self._write(env)

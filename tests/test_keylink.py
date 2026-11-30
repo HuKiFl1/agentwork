@@ -143,6 +143,20 @@ def test_lineage_revoked_link_inactive(tmp_path, keys):
     assert got["active"] is None and got["reason"] == "revoked"
 
 
+def test_lineage_forward_dated_revocation_not_counted_as_of_now(tmp_path, keys):
+    # as-of semantics, like verify()'s issued check: a revocation dated after now_ms (+ skew) does not withdraw the link yet
+    k = keys["a"]
+    log = lineage.LineageLog(tmp_path / "l.jsonl")
+    log.incept(k, "demo", ts=T)
+    link = keylink.make_doc(_rec(k), did_key=k)
+    log.append(k, "entry", what="decision", ref=keylink.lineage_ref(keylink.record_cid(link["record"])), ts=T + 1)
+    later = T + 10 * keylink.CLOCK_SKEW_MS
+    rv = keylink.make_revocation(link, by="did", key=k, issued=later, nonce="00000000000000bd")
+    assert keylink.active_link(log.lines(), [link], [rv], now_ms=T + 1000)["active"] == keylink.record_cid(link["record"])
+    assert keylink.active_link(log.lines(), [link], [rv], now_ms=later)["reason"] == "revoked"
+    assert keylink.active_link(log.lines(), [link], [rv])["reason"] == "revoked"
+
+
 def test_vectors_contain_no_seeds():
     import hashlib
     text = (ROOT / "vectors" / "keylink-v1.json").read_text()
@@ -150,3 +164,67 @@ def test_vectors_contain_no_seeds():
         seed = hashlib.sha256(b"agentwork public test key: " + label.encode()).hexdigest()
         assert seed not in text
     assert "mnemonic" not in text.lower()
+
+
+@pytest.mark.parametrize("junk", [None, "x", [1], {"revoke": "x"}, {"revoke": {"link": ["a"]}}, {"revoke": {"link": {}}}],
+                         ids=["none", "str", "list", "revoke-str", "link-list", "link-dict"])
+def test_lineage_malformed_revocation_ignored(junk):
+    # a malformed revocation doc is skipped like a malformed link doc, not an AttributeError/TypeError
+    L = VEC["lineage"]
+    got = keylink.active_link(L["lines"], L["links"], [junk], now_ms=T + 1000)
+    assert got == L["active"]
+
+
+def test_lineage_malformed_revocation_does_not_mask_valid_one(tmp_path, keys):
+    k = keys["a"]
+    log = lineage.LineageLog(tmp_path / "l.jsonl")
+    log.incept(k, "demo", ts=T)
+    link = keylink.make_doc(_rec(k), did_key=k)
+    log.append(k, "entry", what="decision", ref=keylink.lineage_ref(keylink.record_cid(link["record"])), ts=T + 1)
+    rv = keylink.make_revocation(link, by="did", key=k, issued=T + 2, nonce="00000000000000bc")
+    got = keylink.active_link(log.lines(), [link], [None, {"revoke": "x"}, rv])
+    assert got["active"] is None and got["reason"] == "revoked"
+
+
+@pytest.mark.parametrize("kw", [{"issued": True}, {"issued": True, "expires": T}, {"expires": True}, {"issued": False}],
+                         ids=["issued-true", "issued-true-expires", "expires-true", "issued-false"])
+def test_record_bool_timestamps_refused(keys, kw):
+    # JSON true is not Unix ms: a link signed over {"issued": true} used to verify (python bool is an int)
+    k = keys["a"]
+    r = _rec(k, **kw)
+    with pytest.raises(keylink.KeylinkError):
+        keylink.check_record(r)
+    cid = keylink.record_cid(r)
+    res = keylink.verify({"record": r, "sigs": {"did": k.sign(keylink.sig_message("did", cid))}})
+    assert not res.ok and res.errors and "must be" in res.errors[0]
+
+
+def test_revocation_bool_issued_refused(keys):
+    k = keys["a"]
+    link = keylink.make_doc(_rec(k), did_key=k)
+    rv = {"v": keylink.FORMAT_REVOKE, "link": keylink.record_cid(link["record"]), "issued": True, "nonce": "00000000000000cd"}
+    with pytest.raises(keylink.KeylinkError):
+        keylink.check_revocation(rv)
+    rcid = keylink.revocation_cid(rv)
+    sig = k.sign(keylink.DOMAIN + b"sig|did|" + rcid.encode("ascii"))
+    res = keylink.verify_revocation({"revoke": rv, "by": "did", "sig": sig}, link)
+    assert not res.ok and res.errors == ["issued must be Unix ms"]
+
+
+def test_lineage_rollback_resolves_older_link_unless_anchored():
+    L = VEC["lineage"]
+    lines = [l for l in L["lines"] if l.strip()]
+    full = lineage.verify_chain(lines)
+    head = (full.entries - 1, full.head)
+    latest = keylink.active_link(lines, L["links"], now_ms=T + 1000, anchor=head)
+    assert latest == L["active"]
+    # find the newest prefix that still resolves to a different (older) link
+    older = None
+    for n in range(len(lines) - 1, 0, -1):
+        got = keylink.active_link(lines[:n], L["links"], now_ms=T + 1000)
+        if got.get("ok") and got.get("active") and got["active"] != latest["active"]:
+            older = n
+            break
+    assert older is not None  # the vector has a pre-rotation link, so rollback changes the answer
+    got = keylink.active_link(lines[:older], L["links"], now_ms=T + 1000, anchor=head)
+    assert got["ok"] is False and "rolled back" in got["error"]

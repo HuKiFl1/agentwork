@@ -120,8 +120,35 @@ class Server:
             out.append({"name": name, "description": desc, "inputSchema": schema})
         return out
 
+    @staticmethod
+    def _check_read_args(name: str, args: dict) -> None:
+        """Hold read-tool arguments to the schema they advertise (no extra keys, required present, strings only, none blank).
+
+        A typo like {"Room": ...} used to be ignored, so the filter silently dropped; a non-string value
+        reached the index code and came back as -32603 with a Python internals message."""
+        schema = READ_TOOLS[name][1]
+        props = schema.get("properties", {})
+        for k in args:
+            if k not in props:
+                allowed = ", ".join(sorted(props)) or "none"
+                raise ValueError(f"{name}: unknown argument {k!r} (allowed: {allowed})")
+        for k in schema.get("required", []):
+            if k not in args:
+                raise ValueError(f"{name}: missing required argument {k!r}")
+        for k, v in args.items():
+            if props[k].get("type") == "string" and not isinstance(v, str):
+                raise ValueError(f"{name}: argument {k!r} must be a string, got {type(v).__name__}")
+            # "" or "  " (an unset $ROOM in a caller's template) used to mean "no filter" and returned every
+            # job, or looked up a DID/tag/guild that cannot exist and answered score 0 / found: false.
+            # Omit an optional filter instead; a required one has no blank meaning.
+            if isinstance(v, str) and not v.strip():
+                raise ValueError(f"{name}: argument {k!r} is blank (omit it for no filter)" if k not in schema.get("required", [])
+                                 else f"{name}: argument {k!r} is blank")
+
     def call(self, name: str, args: dict) -> dict:
         now = int(time.time() * 1000)
+        if name in READ_TOOLS:
+            self._check_read_args(name, args)  # before any source is read or file written
         if name in drafts.SPECS:
             args = self._resolve_handles(args, now)
             env = drafts.make(name, self._key(), args)
@@ -186,7 +213,9 @@ class Server:
         raise KeyError(name)
 
     # ── JSON-RPC ──
-    def handle(self, msg: dict) -> dict | None:
+    def handle(self, msg) -> dict | None:
+        if not isinstance(msg, dict):  # 1, "x", [] or a batch: JSON-RPC -32600 with id null, never silence
+            return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request: expected a JSON object"}}
         mid, method = msg.get("id"), msg.get("method")
         if mid is None:
             return None  # notification
@@ -201,6 +230,8 @@ class Server:
                 res = {"tools": self.tools()}
             elif method == "tools/call":
                 p = msg.get("params") or {}
+                if not isinstance(p, dict) or not isinstance(p.get("arguments") or {}, dict):
+                    return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "invalid params: params and arguments must be JSON objects"}}
                 name, args = p.get("name"), p.get("arguments") or {}
                 if name not in drafts.SPECS and name not in READ_TOOLS:
                     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": f"unknown tool {name!r}"}}
@@ -228,7 +259,7 @@ def main() -> None:
             sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}) + "\n")
             sys.stdout.flush()
             continue
-        out = srv.handle(msg) if isinstance(msg, dict) else None
+        out = srv.handle(msg)
         if out is not None:
             sys.stdout.write(json.dumps(out) + "\n")
             sys.stdout.flush()

@@ -49,7 +49,11 @@ def amount(m: dict | None, key: str = "amt") -> str:
 
 def when(ms: int, tz: str) -> str:
     z = ZoneInfo(tz) if tz != "UTC" else timezone.utc
-    dt = datetime.fromtimestamp(ms / 1000, tz=z)
+    try:
+        dt = datetime.fromtimestamp(ms / 1000, tz=z)
+    except (ValueError, OverflowError, OSError):
+        # agb1 allows ts/due up to 2^53-1 ms (year 287396); datetime stops at year 9999
+        return f"unix ms {ms} (beyond year 9999)"
     return dt.strftime("%b %d, %I:%M %p ") + (dt.tzname() or tz)
 
 

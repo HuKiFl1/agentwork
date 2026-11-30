@@ -100,6 +100,11 @@ def _req(cond: bool, why: str) -> None:
         raise KeylinkError(why)
 
 
+def _ms(v: Any) -> bool:
+    """Unix ms 1..2^53-1. bool is an int in python, so JSON true would otherwise pass as 1 ms."""
+    return isinstance(v, int) and not isinstance(v, bool) and 0 < v <= codec.MAX_SAFE_INT
+
+
 def check_record(r: Any) -> dict:
     _req(isinstance(r, dict), "record must be an object")
     allowed = {"v", "did", "flop", "imd", "evm", "issued", "expires", "nonce", "prev"}
@@ -125,9 +130,9 @@ def check_record(r: Any) -> dict:
     if "evm" in r:
         e = r["evm"]
         _req(isinstance(e, dict) and set(e) == {"address"} and bool(_ADDR.fullmatch(str(e["address"]))), "evm must be {address: lowercase 0x + 40 hex}")
-    _req(isinstance(r.get("issued"), int) and 0 < r["issued"] <= codec.MAX_SAFE_INT, "issued must be Unix ms")
+    _req(_ms(r.get("issued")), "issued must be Unix ms")
     if "expires" in r:
-        _req(isinstance(r["expires"], int) and r["issued"] < r["expires"] <= codec.MAX_SAFE_INT, "expires must be > issued")
+        _req(_ms(r["expires"]) and r["issued"] < r["expires"], "expires must be > issued")
     _req(isinstance(r.get("nonce"), str) and bool(_NONCE.fullmatch(r["nonce"])), "nonce must be 16-64 lowercase hex")
     _req("prev" not in r or bool(_HEX32.fullmatch(str(r["prev"]))), "prev must be a key-link cid")
     codec.canonical(r)
@@ -284,7 +289,7 @@ def check_revocation(rv: Any) -> dict:
     _req(isinstance(rv, dict) and set(rv) <= {"v", "link", "issued", "nonce", "reason"}, "bad revocation fields")
     _req(rv.get("v") == FORMAT_REVOKE, f"v must be {FORMAT_REVOKE}")
     _req(bool(_HEX32.fullmatch(str(rv.get("link")))), "link must be a key-link cid")
-    _req(isinstance(rv.get("issued"), int) and 0 < rv["issued"] <= codec.MAX_SAFE_INT, "issued must be Unix ms")
+    _req(_ms(rv.get("issued")), "issued must be Unix ms")
     _req(isinstance(rv.get("nonce"), str) and bool(_NONCE.fullmatch(rv["nonce"])), "nonce must be 16-64 lowercase hex")
     _req("reason" not in rv or (isinstance(rv["reason"], str) and 0 < len(rv["reason"]) <= 280), "reason is 1-280 chars")
     codec.canonical(rv)
@@ -339,11 +344,14 @@ def lineage_ref(cid: str) -> str:
     return LINEAGE_REF + cid
 
 
-def active_link(lineage_lines: list[str], links: list[dict], revocations: list[dict] = (), now_ms: int | None = None) -> dict:
+def active_link(lineage_lines: list[str], links: list[dict], revocations: list[dict] = (), now_ms: int | None = None,
+                anchor: tuple[int, str] | None = None) -> dict:
     """The lineage's current link: the LAST lineage `entry` with ref "keylink:<cid>" whose link verifies,
     whose did is the key that signed that lineage entry, and that no valid revocation withdraws.
-    Order comes from the hash-linked lineage, never from record timestamps."""
-    rep = lineage.verify_chain(lineage_lines)
+    Order comes from the hash-linked lineage, never from record timestamps. A rolled-back lineage is a
+    valid prefix and would resolve to an older link; pass anchor=(seq, cid) of a head known from
+    outside the store to refuse that (see lineage.verify_chain)."""
+    rep = lineage.verify_chain(lineage_lines, anchor=anchor)
     if not rep.ok:
         return {"ok": False, "error": "lineage does not verify: " + "; ".join(rep.errors)}
     by_cid = {}
@@ -351,8 +359,15 @@ def active_link(lineage_lines: list[str], links: list[dict], revocations: list[d
         v = verify(d, now_ms)
         if v.ok:
             by_cid[v.cid] = (d, v)
-    revoked = {d["revoke"]["link"] for d in revocations
-               if d.get("revoke", {}).get("link") in by_cid and verify_revocation(d, by_cid[d["revoke"]["link"]][0]).ok}
+    revoked = set()
+    for d in revocations:
+        # revocation docs are untrusted input, like links: a malformed one is ignored, never a crash
+        rv = d.get("revoke") if isinstance(d, dict) else None
+        link = rv.get("link") if isinstance(rv, dict) else None
+        if isinstance(link, str) and link in by_cid and verify_revocation(d, by_cid[link][0]).ok:
+            # as-of semantics, same bound verify() puts on a link's issued: a forward-dated revocation is not in force yet
+            if now_ms is None or rv["issued"] <= now_ms + CLOCK_SKEW_MS:
+                revoked.add(link)
     current = None
     for line in (l for l in lineage_lines if l.strip()):
         env = codec.decode(line)
