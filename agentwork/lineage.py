@@ -153,41 +153,79 @@ class LineageFork(ValueError):
     """Two of the agent's own signed head rows name different cids for the same seq."""
 
 
-def anchor_from_rows(rows, own_did: str) -> tuple[int, str] | None:
+class HeadRowRefused(ValueError):
+    """An own lineage-head row whose Ed25519 signature over room|nonce|text does not verify offline."""
+
+
+ROOM_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}")  # Technocore room name (as post.TC_ROOM_RE)
+
+
+def head_row_message(room: str, nonce, text: str) -> bytes:
+    """The exact bytes a signed-lane row's author signed: UTF-8 of room|nonce|text, as stored
+    (no re-encoding or normalization; an int nonce is its decimal form, a str nonce is used verbatim)."""
+    return f"{room}|{nonce}|{text}".encode("utf-8")
+
+
+def _check_head_row_sig(row: dict, room: str, seq: int) -> None:
+    did = row["from"]
+    if "signed" in row and row["signed"] is not True:
+        raise HeadRowRefused(f"lineage-head row seq={seq}: marked unsigned; refusing it as an anchor")
+    if "room" in row and row["room"] != room:
+        raise HeadRowRefused(f"lineage-head row seq={seq}: from room {row['room']!r}, not {room!r}")
+    nonce, sig = row.get("nonce"), row.get("sig")
+    if nonce is None or sig is None:
+        raise HeadRowRefused(f"lineage-head row seq={seq}: no nonce/sig to verify; refusing it as an anchor")
+    if isinstance(nonce, bool) or not (isinstance(nonce, int) and nonce >= 0 or isinstance(nonce, str) and nonce and "|" not in nonce):
+        raise HeadRowRefused(f"lineage-head row seq={seq}: nonce must be a non-negative int or a non-empty string without '|'")
+    if not didkey.verify(did, sig, head_row_message(room, nonce, row["text"])):
+        raise HeadRowRefused(f"lineage-head row seq={seq}: bad signature over room|nonce|text for {room!r} (tampered, other room, or other key)")
+
+
+def anchor_from_rows(rows, own_did: str, room: str | None = None) -> tuple[int, str] | None:
     """The highest-seq own head from heads_from_rows, or None. Checking only this one misses a
     fork at a lower seq whose tip matches again; pass verify_chain(anchors=heads_from_rows(...))."""
-    heads = heads_from_rows(rows, own_did)
+    heads = heads_from_rows(rows, own_did, room)
     return heads[-1] if heads else None
 
 
-def heads_from_rows(rows, own_did: str) -> list[tuple[int, str]]:
+def heads_from_rows(rows, own_did: str, room: str | None = None) -> list[tuple[int, str]]:
     """Read every lineage head (seq, cid) from already-fetched Technocore room rows (SPEC 6).
 
-    rows: a list of transport records {"from", "text", ...} as the indexer reads them, or a room
-    dump {"room", "messages": [...]}. Only rows whose "from" equals own_did count: on the signed
-    lane (/say-signed/) Technocore checked the room signature and put the signer's DID in "from".
-    A row with an explicit "signed" that is not true is ignored. The whole text must be exactly
+    rows: a list of transport records {"from", "text", "nonce", "sig", ...} as the indexer reads
+    them, or a room dump {"room", "messages": [...]}. room: the room being anchored; a dump's own
+    "room" is used when room is None, and the two must agree. A bare list needs room. Only rows
+    whose "from" equals own_did count. The whole text must be exactly
     "lineage-head seq=<n> cid=0x<64 hex>" (n decimal, no sign or leading zero, <= 2^53-1);
-    anything else, and every row from another sender, is ignored. Returns the distinct own heads
-    sorted by seq ([] when there is none). Two own rows with the same seq and different cids are a fork:
-    raises LineageFork instead of choosing one. Pure and offline: no fetching, no signing."""
+    anything else, and every row from another sender, is ignored. Each own head row's Ed25519
+    signature is verified offline over head_row_message(room, nonce, text) with own_did's key, so
+    the server's "signed" flag is not trusted and a row signed for another room fails. An own head
+    row that is unsigned (no nonce/sig, or "signed" not true), carries another "room", or has a bad
+    signature raises HeadRowRefused (fail closed: never silently skipped). Returns the distinct own
+    heads sorted by seq ([] when there is none). Two own rows with the same seq and different cids
+    are a fork: raises LineageFork instead of choosing one. Pure and offline: no fetching, no signing."""
     if not isinstance(own_did, str) or not didkey.is_did(own_did):
         raise ValueError("own_did must be a did:key")
     if isinstance(rows, dict):
+        dump_room = rows.get("room")
+        if room is None:
+            room = dump_room
+        elif dump_room is not None and dump_room != room:
+            raise ValueError(f"room {room!r} does not match the dump's room {dump_room!r}")
         rows = rows.get("messages")
     if not isinstance(rows, list):
         raise ValueError("rows must be a list of room records or a room dump with messages")
+    if not isinstance(room, str) or not ROOM_RE.fullmatch(room):
+        raise ValueError("room must be the Technocore room being anchored (a-z0-9_-, <= 48 chars); a bare row list needs room=")
     heads: dict[int, str] = {}
     for row in rows:
         if not isinstance(row, dict) or row.get("from") != own_did:
-            continue
-        if "signed" in row and row["signed"] is not True:
             continue
         text = row.get("text")
         m = HEAD_ROW_RE.fullmatch(text) if isinstance(text, str) else None
         if not m or int(m.group(1)) > MAX_SEQ:
             continue
         seq, cid = int(m.group(1)), m.group(2)
+        _check_head_row_sig(row, room, seq)
         if heads.setdefault(seq, cid) != cid:
             raise LineageFork(f"fork: own head rows name two cids at seq {seq} ({heads[seq]} and {cid}); refusing to pick an anchor")
     return sorted(heads.items())
