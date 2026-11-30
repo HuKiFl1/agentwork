@@ -365,7 +365,9 @@ def active_link(lineage_lines: list[str], links: list[dict], revocations: list[d
         rv = d.get("revoke") if isinstance(d, dict) else None
         link = rv.get("link") if isinstance(rv, dict) else None
         if isinstance(link, str) and link in by_cid and verify_revocation(d, by_cid[link][0]).ok:
-            revoked.add(link)
+            # as-of semantics, same bound verify() puts on a link's issued: a forward-dated revocation is not in force yet
+            if now_ms is None or rv["issued"] <= now_ms + CLOCK_SKEW_MS:
+                revoked.add(link)
     current = None
     for line in (l for l in lineage_lines if l.strip()):
         env = codec.decode(line)

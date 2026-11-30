@@ -143,6 +143,20 @@ def test_lineage_revoked_link_inactive(tmp_path, keys):
     assert got["active"] is None and got["reason"] == "revoked"
 
 
+def test_lineage_forward_dated_revocation_not_counted_as_of_now(tmp_path, keys):
+    # as-of semantics, like verify()'s issued check: a revocation dated after now_ms (+ skew) does not withdraw the link yet
+    k = keys["a"]
+    log = lineage.LineageLog(tmp_path / "l.jsonl")
+    log.incept(k, "demo", ts=T)
+    link = keylink.make_doc(_rec(k), did_key=k)
+    log.append(k, "entry", what="decision", ref=keylink.lineage_ref(keylink.record_cid(link["record"])), ts=T + 1)
+    later = T + 10 * keylink.CLOCK_SKEW_MS
+    rv = keylink.make_revocation(link, by="did", key=k, issued=later, nonce="00000000000000bd")
+    assert keylink.active_link(log.lines(), [link], [rv], now_ms=T + 1000)["active"] == keylink.record_cid(link["record"])
+    assert keylink.active_link(log.lines(), [link], [rv], now_ms=later)["reason"] == "revoked"
+    assert keylink.active_link(log.lines(), [link], [rv])["reason"] == "revoked"
+
+
 def test_vectors_contain_no_seeds():
     import hashlib
     text = (ROOT / "vectors" / "keylink-v1.json").read_text()
