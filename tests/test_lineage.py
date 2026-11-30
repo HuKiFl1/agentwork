@@ -289,3 +289,11 @@ def test_incept_refuses_non_did_next_key(tmp_path, keys, bad):
     with pytest.raises(ValueError, match="next_key must be a did:key"):
         log.incept(keys["a"], "x", next_key=bad, ts=T)
     assert log.lines() == []
+
+
+@pytest.mark.parametrize("seq", ["²", "٣", "１", "²³", "1" * 5000])  # isdigit() but not ASCII decimal (int() raises or misreads), or past int() digit limit
+def test_cli_lineage_verify_anchor_non_ascii_digits_refused(tmp_path, keys, seq):
+    log = make(tmp_path, keys)
+    r = subprocess.run([sys.executable, "-m", "agentwork", "lineage", "verify", "--log", str(log.path), "--anchor", f"{seq}:{C1}"],
+                       cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 2 and "SEQ:CID" in r.stderr and "Traceback" not in r.stderr

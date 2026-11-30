@@ -314,7 +314,7 @@ def cmd_lineage(a):
         anchor = None
         if a.anchor is not None:
             seq, sep, cid = a.anchor.partition(":")
-            if not sep or not seq.isdigit() or not cid:
+            if not sep or not re.fullmatch(r"[0-9]{1,16}", seq) or not cid:  # ASCII only ("²".isdigit() is True but int() raises); <= 16 digits like head rows (int() raises past 4300)
                 raise CliError("--anchor must be SEQ:CID, e.g. 41:0xabc...")
             anchor = (int(seq), cid)
         if a.anchor_rows is not None:
