@@ -229,7 +229,9 @@ def compute(messages: Iterable[dict], now_ms: int, params: Params | None = None)
     for m in idx.values():
         if m["t"] == "flag" and m["ts"] <= now_ms and m["b"]["reason"] in ("spam", "scam", "abuse", "injection"):
             target = idx.get(m["ref"])
-            if target and target["from"] != m["from"] and pass1.get(m["from"], Rep("")).score > 0:
+            # as-of: a target dated after now_ms is not in the log yet, so it cannot be flagged yet
+            if (target and target["ts"] <= now_ms and target["from"] != m["from"]
+                    and pass1.get(m["from"], Rep("")).score > 0):
                 flaggers[target["from"]].add(m["from"])
     for did, who in flaggers.items():
         rep = reps.setdefault(did, Rep(did))

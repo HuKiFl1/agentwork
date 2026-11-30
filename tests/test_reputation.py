@@ -262,3 +262,15 @@ def test_params_refuse_knobs_that_invert_or_disable_rules():
             Params(**kw)
     Params()  # defaults still valid
     Params(cap_frac=1, flag_step=0, flag_max=1, decimals={"FLOP": 18, "USDC": 6})
+
+
+def test_flag_on_target_dated_after_now_not_applied_yet(keys):
+    w = World()
+    for i in range(3):
+        w.job(SigningKey.generate(), keys["b"], attesters=[keys["c"]], rail_ref=f"x{i}")
+    w.job(keys["a"], keys["r"], attesters=[keys["c"]], rail_ref="rr")      # r is reputable
+    base = score(w.scores(), keys["b"])
+    future = codec.build(keys["b"], "note", R, {"text": "later"}, ts=NOW + DAY)
+    w.msgs += [future, codec.build(keys["r"], "flag", R, {"reason": "scam"}, ref=future["cid"], ts=w.tick())]
+    reps = w.scores()
+    assert score(reps, keys["b"]) == base > 0 and reps[keys["b"].did].flags == 0
