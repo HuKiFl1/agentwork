@@ -202,7 +202,8 @@ class Index:
             attests = [x for r in receipts for x in kids[r["cid"]] if x["t"] == "attest"]
             if tip is not None:
                 status = tip["b"]["outcome"]
-                if status == "settled" and any(x["ref"] == tip["cid"] and x["b"]["verdict"] == "valid"
+                # as-of, like reputation._qualifying_receipts: an attest dated after now_ms is not signed yet
+                if status == "settled" and any(x["ref"] == tip["cid"] and x["b"]["verdict"] == "valid" and x["ts"] <= now_ms
                                                and x["from"] not in (ask["from"], tip["b"]["payee"]) for x in attests):
                     status = "settled+attested"
             elif claims:

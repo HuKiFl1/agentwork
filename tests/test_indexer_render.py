@@ -176,3 +176,9 @@ def test_flag_dated_after_now_does_not_hide_target_yet(keys):
             idx.add_line(codec.encode(m))
         idx.apply_policy(RoomPolicy(), NOW)
         assert (note["cid"] in idx.hidden) is hidden
+
+
+def test_attest_dated_after_now_does_not_mark_job_attested_yet(keys):
+    idx = _job_with_correction(keys, None)  # receipt at T+4, valid third-party attest at T+5
+    assert idx.jobs(T + 4)[0]["status"] == "settled"  # as-of: the attest is not signed yet (was settled+attested)
+    assert idx.jobs(T + 5)[0]["status"] == "settled+attested"
