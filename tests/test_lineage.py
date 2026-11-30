@@ -297,3 +297,31 @@ def test_cli_lineage_verify_anchor_non_ascii_digits_refused(tmp_path, keys, seq)
     r = subprocess.run([sys.executable, "-m", "agentwork", "lineage", "verify", "--log", str(log.path), "--anchor", f"{seq}:{C1}"],
                        cwd=ROOT, capture_output=True, text=True)
     assert r.returncode == 2 and "SEQ:CID" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_lower_own_head_conflict_caught(tmp_path, keys):
+    # reconverged fork: the top own head matches the log, a lower own head names another cid at its seq
+    log = make(tmp_path, keys)
+    lines = log.lines()
+    full = lineage.verify_chain(lines)
+    me = full.current_key
+    rows = [head_row(me, 2, C1), head_row(me, full.entries - 1, full.head)]
+    heads = lineage.heads_from_rows(rows, me)
+    assert heads == [(2, C1), (full.entries - 1, full.head)]
+    rep = lineage.verify_chain(lines, anchors=heads)
+    assert not rep.ok and "entry 2 cid does not match anchor" in rep.errors[0]
+    good = [(2, codec.decode(lines[2])["cid"]), (full.entries - 1, full.head)]
+    assert lineage.verify_chain(lines, anchors=good).ok
+    rep = lineage.verify_chain(lines[:4], anchors=good)  # rollback still judged against the highest head
+    assert not rep.ok and "rolled back" in rep.errors[0]
+    rows_file = tmp_path / "rows.json"
+    rows_file.write_text(json.dumps(rows))
+    r = subprocess.run([sys.executable, "-m", "agentwork", "lineage", "verify", "--log", str(log.path),
+                        "--anchor-rows", str(rows_file), "--anchor-did", me], cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 1 and "entry 2 cid does not match anchor" in r.stdout
+
+
+@pytest.mark.parametrize("bad", [[(1, "0xab"), (-1, "0xab")], [(1, "0xab"), "1:0xab"], "1:0xab", (1, "0xab")])
+def test_anchors_malformed_refused(tmp_path, keys, bad):
+    rep = lineage.verify_chain(make(tmp_path, keys).lines(), anchors=bad)
+    assert not rep.ok and "anchor must be" in rep.errors[0]

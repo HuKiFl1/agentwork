@@ -311,7 +311,7 @@ def cmd_lineage(a):
     except OSError as e:  # directory or unreadable --log
         raise CliError(f"--log: {e.strerror}: {a.log}") from None
     if a.action == "verify":
-        anchor = None
+        anchor, anchors = None, None
         if a.anchor is not None:
             seq, sep, cid = a.anchor.partition(":")
             if not sep or not re.fullmatch(r"[0-9]{1,16}", seq) or not cid:  # ASCII only ("²".isdigit() is True but int() raises); <= 16 digits like head rows (int() raises past 4300)
@@ -330,12 +330,12 @@ def cmd_lineage(a):
             except ValueError as e:
                 raise CliError(f"--anchor-rows: not JSON: {e}") from None
             try:
-                anchor = lineage.anchor_from_rows(rows, a.anchor_did)
+                anchors = lineage.heads_from_rows(rows, a.anchor_did)  # every own head, not only the top
             except ValueError as e:  # includes LineageFork
                 raise CliError(f"--anchor-rows: {e}") from None
-            if anchor is None:
+            if not anchors:
                 raise CliError("--anchor-rows: no lineage-head row from --anchor-did")
-        rep = lineage.verify_chain(lines, anchor=anchor)
+        rep = lineage.verify_chain(lines, anchor=anchor, anchors=anchors)
         print(json.dumps(rep.to_json(), indent=1))
         sys.exit(0 if rep.ok else 1)
     key = _key(a.key, f"lineage {a.action}")
@@ -517,7 +517,7 @@ def main(argv=None):
     s = sub.add_parser("lineage", help="init/append/verify a lineage log")
     s.add_argument("action", choices=["init", "verify", "entry", "checkpoint", "handoff", "rotation", "tombstone"])
     s.add_argument("--anchor", help="verify only: SEQ:CID of a head known from outside the store; fails if the log was rolled back past it or rewritten")
-    s.add_argument("--anchor-rows", help='verify only: JSON room rows (list or {"messages":[...]}); anchor = highest "lineage-head seq=N cid=0x.." row from --anchor-did; a fork fails')
+    s.add_argument("--anchor-rows", help='verify only: JSON room rows (list or {"messages":[...]}); every "lineage-head seq=N cid=0x.." row from --anchor-did must match the log; a fork fails')
     s.add_argument("--anchor-did", help="verify only: the agent DID whose signed head rows count for --anchor-rows")
     s.add_argument("--log", required=True); s.add_argument("--key"); s.add_argument("--fields", help="JSON body fields")
     s.set_defaults(f=cmd_lineage)
