@@ -1,5 +1,7 @@
 import math
 
+import pytest
+
 from agentwork import codec, reputation
 from agentwork.didkey import SigningKey
 
@@ -333,3 +335,71 @@ def test_receipt_must_match_accepted_offer_price_and_payee(keys):
     rc = codec.build(x, "receipt", R, rb, ref=clm["cid"], ts=w.tick())
     w.msgs += [ask, off, acc, clm, rc, codec.build(c, "attest", R, {"verdict": "valid", "method": "rerun"}, ref=rc["cid"], ts=w.tick())]
     assert score(w.scores(), b) == 0
+
+# ── sybil farm: one-shot payers + fresh attesters (agb1 RFC, issue #1) ────────
+
+def _farm(w, worker, payers, attesters, tag):
+    for i, (p, a) in enumerate(zip(payers, attesters)):
+        w.job(p, worker, attesters=[a], rail_ref=f"{tag}-{i}")
+
+
+def _fresh(n):
+    return [SigningKey.generate() for _ in range(n)]
+
+
+def test_default_params_count_a_sybil_farm(keys):
+    # documents the gap Params.strict closes: 10 fresh payers each pay once (under cap_frac, diversity 1)
+    # and 10 fresh DIDs attest; no money has to move for any railRef
+    w = World()
+    _farm(w, keys["w"], _fresh(10), _fresh(10), "farm")
+    assert score(w.scores(), keys["w"]) > 0
+
+
+def test_strict_params_drop_a_sybil_farm(keys):
+    w = World()
+    _farm(w, keys["w"], _fresh(10), _fresh(10), "farm")
+    nothing = reputation.Params.strict(frozenset())
+    assert score(reputation.compute(w.msgs, NOW, nothing), keys["w"]) == 0
+    # even if every farm railRef were on-rail, fresh attesters have no score of their own
+    on_rail = frozenset(("flop-htlc", f"farm-{i}") for i in range(10))
+    assert score(reputation.compute(w.msgs, NOW, reputation.Params.strict(on_rail)), keys["w"]) == 0
+
+
+def test_two_layer_farm_beats_min_attester_score_alone_not_strict(keys):
+    # the two-pass attester rule looks one level deep: a farm that first scores its own attesters on
+    # fake receipts gets past min_attester_score, so strict also needs on-rail verification
+    w = World()
+    layer1 = _fresh(10)
+    for i, att in enumerate(layer1):
+        _farm(w, att, _fresh(10), _fresh(10), f"l1-{i}")
+    _farm(w, keys["w"], _fresh(10), layer1, "farm")
+    assert score(w.scores(min_attester_score=reputation.STRICT_MIN_ATTESTER_SCORE), keys["w"]) > 0
+    assert score(reputation.compute(w.msgs, NOW, reputation.Params.strict(frozenset())), keys["w"]) == 0
+
+
+def test_strict_params_count_verified_work_with_a_scored_attester(keys):
+    w = World()
+    w.job(keys["p"], keys["e"], attesters=[keys["x"]], rail_ref="tx-e")   # the attester-to-be has real work
+    w.job(keys["a"], keys["b"], attesters=[keys["e"]], rail_ref="tx-b")
+    w.job(keys["c"], keys["b"], attesters=[keys["f"]], rail_ref="tx-c")   # f is fresh: does not count
+    p = reputation.Params.strict(frozenset({("flop-htlc", "tx-e"), ("flop-htlc", "tx-b"), ("flop-htlc", "tx-c")}))
+    reps = reputation.compute(w.msgs, NOW, p)
+    # e's pass-1 score (its own on-rail job) lets its attest count; f's does not
+    assert reps[keys["b"].did].receipts == 1 and score(reps, keys["b"]) > 0
+
+
+def test_strict_needs_a_verified_set():
+    with pytest.raises(ValueError):
+        reputation.Params.strict(None)
+    assert reputation.Params.strict(frozenset()).min_attester_score == reputation.STRICT_MIN_ATTESTER_SCORE
+    assert reputation.Params.strict(frozenset(), min_attester_score=2).min_attester_score == 2
+
+
+@pytest.mark.parametrize("kw", [dict(verified_settlements={("flop-htlc", "tx")}),
+                                dict(verified_settlements=frozenset({"flop-htlc:tx"})),
+                                dict(verified_settlements=frozenset({("flop-htlc", 1)})),
+                                dict(trusted_attesters="did:key:z6Mk"), dict(trusted_attesters=frozenset({1}))])
+def test_params_refuse_mistyped_sets(kw):
+    # a set of strings never matched a (rail, railRef) pair, so every receipt was silently dropped
+    with pytest.raises(ValueError):
+        reputation.Params(**kw)
