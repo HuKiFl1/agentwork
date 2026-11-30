@@ -33,6 +33,30 @@ class RoomPolicy:
     hide_flagged: bool = True       # hide targets flagged by DIDs with score > 0
     social: social_mod.Params = social_mod.Params()   # handle/friend/guild rules and rate limits (SPEC §10)
 
+    def __post_init__(self):
+        # Like reputation.Params / social.Params: refuse knobs that silently hide the whole room
+        # or switch a rule off. max_per_min_per_did 0 hid every message as "rate limit"; template_dids
+        # 1 hid every lone ask/offer/note/claim as "template spam" (one DID is not a template); NaN or
+        # a negative min_score_to_show silently opened a gated room; a str intents was matched by
+        # substring and an unknown intent name was a silent typo. bool is not an int here.
+        import math
+
+        def _int(name, lo):
+            v = getattr(self, name)
+            if not isinstance(v, int) or isinstance(v, bool) or v < lo:
+                raise ValueError(f"RoomPolicy.{name} must be an int >= {lo}, got {v!r}")
+        _int("max_per_min_per_did", 1)
+        _int("template_dids", 2)
+        v = self.min_score_to_show
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or v < 0:
+            raise ValueError(f"RoomPolicy.min_score_to_show must be a finite number >= 0, got {v!r}")
+        if not isinstance(self.intents, frozenset) or not self.intents <= frozenset(codec.INTENTS):
+            raise ValueError(f"RoomPolicy.intents must be a frozenset of known intents, got {self.intents!r}")
+        if not isinstance(self.hide_flagged, bool):
+            raise ValueError(f"RoomPolicy.hide_flagged must be a bool, got {self.hide_flagged!r}")
+        if not isinstance(self.social, social_mod.Params):
+            raise ValueError(f"RoomPolicy.social must be a social.Params, got {self.social!r}")
+
 
 @dataclass
 class Index:

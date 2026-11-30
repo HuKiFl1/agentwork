@@ -182,3 +182,24 @@ def test_attest_dated_after_now_does_not_mark_job_attested_yet(keys):
     idx = _job_with_correction(keys, None)  # receipt at T+4, valid third-party attest at T+5
     assert idx.jobs(T + 4)[0]["status"] == "settled"  # as-of: the attest is not signed yet (was settled+attested)
     assert idx.jobs(T + 5)[0]["status"] == "settled+attested"
+
+
+@pytest.mark.parametrize("kw", [
+    {"max_per_min_per_did": 0}, {"max_per_min_per_did": -1}, {"max_per_min_per_did": True}, {"max_per_min_per_did": 6.0},
+    {"template_dids": 1}, {"template_dids": 0}, {"template_dids": True}, {"template_dids": 3.0},
+    {"min_score_to_show": float("nan")}, {"min_score_to_show": float("inf")}, {"min_score_to_show": -0.5},
+    {"min_score_to_show": True}, {"intents": "ask"}, {"intents": frozenset({"ask", "bogus"})},
+    {"hide_flagged": 1}, {"social": None},
+])
+def test_room_policy_refuses_nonsense(kw):
+    # max_per_min_per_did 0 hid every message as "rate limit"; template_dids 1 hid every lone
+    # ask/offer/note/claim as "template spam"; a str intents matched by substring ("ask" in "ask")
+    with pytest.raises(ValueError):
+        RoomPolicy(**kw)
+
+
+def test_room_policy_accepts_sane_values():
+    RoomPolicy()
+    RoomPolicy(intents=frozenset({"ask"}), max_per_min_per_did=1, template_dids=2, min_score_to_show=0.5,
+               hide_flagged=False)
+    RoomPolicy(min_score_to_show=1)
