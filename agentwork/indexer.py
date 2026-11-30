@@ -145,7 +145,9 @@ class Index:
         # flags from reputable DIDs
         if policy.hide_flagged:
             for m in ordered:
-                if m["t"] == "flag" and m["ref"] in self.msgs and reps.get(m["from"], reputation.Rep("")).score > 0:
+                # as-of, like reputation.compute: a flag dated after now_ms is not signed yet
+                if (m["t"] == "flag" and m["ts"] <= now_ms and m["ref"] in self.msgs
+                        and reps.get(m["from"], reputation.Rep("")).score > 0):
                     hide.setdefault(m["ref"], f"flagged {m['b']['reason']} by a reputable DID")
         for cid, why in hide.items():
             self.hidden[cid] = (self.msgs.pop(cid), why)

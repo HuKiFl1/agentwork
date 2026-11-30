@@ -162,3 +162,16 @@ def test_valid_ask_with_far_future_due_does_not_brick_index(tmp_path):
                             "--now", str(T + 60_000), *extra], cwd=ROOT, capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
     assert (tmp_path / "site" / "board.md").exists()
+
+
+def test_flag_dated_after_now_does_not_hide_target_yet(keys):
+    from test_reputation import DAY, NOW, World
+    w = World()
+    w.job(keys["a"], keys["r"], attesters=[keys["c"]], rail_ref="rr")      # r is reputable as of NOW
+    note = codec.build(keys["b"], "note", "core/x", {"text": "hi"}, ts=w.tick())
+    for flag_ts, hidden in ((NOW + DAY, False), (w.tick(), True)):
+        idx = Index()
+        for m in w.msgs + [note, codec.build(keys["r"], "flag", "core/x", {"reason": "scam"}, ref=note["cid"], ts=flag_ts)]:
+            idx.add_line(codec.encode(m))
+        idx.apply_policy(RoomPolicy(), NOW)
+        assert (note["cid"] in idx.hidden) is hidden
