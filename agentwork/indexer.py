@@ -215,7 +215,9 @@ class Index:
         reps = reps or {}
         jobs = []
         for ask in sorted((m for m in self.msgs.values() if m["t"] == "ask"), key=lambda m: -m["ts"]):
-            offers = [o for o in kids[ask["cid"]] if o["t"] == "offer"]
+            # as-of, like accepts and claims: an offer dated after now_ms is not signed yet, so it is
+            # neither listed nor able to carry an accept
+            offers = [o for o in kids[ask["cid"]] if o["t"] == "offer" and o["ts"] <= now_ms]
             # as-of, like the receipt tip and attests: an accept or claim dated after now_ms is not signed
             # yet, so it neither advances the status nor claim-links a receipt (reputation._qualifying_receipts)
             accepts = [a for o in offers for a in kids[o["cid"]]

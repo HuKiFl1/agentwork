@@ -227,3 +227,19 @@ def test_room_policy_accepts_sane_values():
     RoomPolicy(intents=frozenset({"ask"}), max_per_min_per_did=1, template_dids=2, min_score_to_show=0.5,
                hide_flagged=False)
     RoomPolicy(min_score_to_show=1)
+
+
+def test_offer_dated_after_now_is_not_listed_and_does_not_link_an_accept_yet(keys):
+    a, b = keys["a"], keys["b"]
+    R, F = "core/jobs", 10**18
+    ask = codec.build(a, "ask", R, {"task": "t", "budget": {"asset": "FLOP", "max": str(F)}}, ts=T)
+    off = codec.build(b, "offer", R, {"price": {"asset": "FLOP", "amt": str(F)}}, ref=ask["cid"], ts=T + 100)  # forward-dated
+    acc = codec.build(a, "accept", R, {"payee": b.did}, ref=off["cid"], ts=T + 2)
+    idx = Index()
+    for m in (ask, off, acc):
+        idx.add_line(codec.encode(m))
+    job = idx.jobs(T + 10)[0]
+    # as-of, like accepts and claims: the board counted 1 offer and showed "accepted" for an offer not signed yet
+    assert job["offers"] == [] and job["accepts"] == [] and job["status"] == "open"
+    later = idx.jobs(T + 100)[0]
+    assert len(later["offers"]) == 1 and later["status"] == "accepted"

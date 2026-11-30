@@ -243,10 +243,11 @@ def test_jobs_max_age_is_relative_to_now_in_ms():
     rows = _jobs()
     newest = max(r["ts"] for r in rows)
     oldest = min(r["ts"] for r in rows)
-    # ts and --now are milliseconds
-    assert _jobs("--now", str(newest), "--max-age", "1s") == [r for r in rows if r["ts"] >= newest - 1000]
+    # ts and --now are milliseconds; compare against the board as of the same --now (offers are as-of)
+    at_newest = _jobs("--now", str(newest))
+    assert _jobs("--now", str(newest), "--max-age", "1s") == [r for r in at_newest if r["ts"] >= newest - 1000]
     span_s = (newest - oldest) // 1000 + 1
-    assert _jobs("--now", str(newest), "--max-age", f"{span_s}s") == rows
+    assert _jobs("--now", str(newest), "--max-age", f"{span_s}s") == at_newest
     assert _jobs("--now", str(newest + 86_400_000 * 3), "--max-age", "2d") == []
 
 
