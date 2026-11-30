@@ -210,11 +210,13 @@ class LineageLog:
                model: str | None = None, next_key: str | None = None, ts: int | None = None) -> dict:
         if self.lines():
             raise ValueError("log already has an inception")
+        if next_key is not None and not didkey.is_did(next_key):  # a typo'd key committed an unmatchable hash: no rotation could ever verify
+            raise ValueError("next_key must be a did:key")
         b: dict = {"kind": "inception", "seq": 0, "purpose": purpose}
         for k, v in (("name", name), ("owner", owner), ("model", model)):
             if v is not None:
                 b[k] = v
-        if next_key:
+        if next_key is not None:
             b["next_key_hash"] = next_key_hash(next_key)
         return self._write(codec.build(key, "lineage", "lineage", b, ts=ts))
 

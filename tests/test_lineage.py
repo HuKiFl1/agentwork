@@ -280,3 +280,12 @@ def test_cli_lineage_verify_anchor_rows(tmp_path, keys):
     assert r.returncode == 2 and "not both" in r.stderr
     r = run("--log", str(log.path), "--anchor-rows", str(tmp_path / "missing.json"), "--anchor-did", me)
     assert r.returncode == 2 and "missing.json" in r.stderr
+
+
+@pytest.mark.parametrize("bad", ["", "z6Mkbogus", "did:key:z6Mkbogus", 7])
+def test_incept_refuses_non_did_next_key(tmp_path, keys, bad):
+    # a typo'd next_key used to commit sha256 of garbage; no rotation could ever match it
+    log = lineage.LineageLog(tmp_path / "lin.jsonl")
+    with pytest.raises(ValueError, match="next_key must be a did:key"):
+        log.incept(keys["a"], "x", next_key=bad, ts=T)
+    assert log.lines() == []
