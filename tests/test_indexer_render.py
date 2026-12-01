@@ -256,3 +256,23 @@ def test_ask_dated_after_now_is_not_listed_on_the_board_yet(keys):
     # as-of, like offers, accepts and claims: a forward-dated ask was listed "open" today before it was signed
     assert [j["ask"]["cid"] for j in idx.jobs(T + 10)] == [now_ask["cid"]]
     assert [j["ask"]["cid"] for j in idx.jobs(T + 100)] == [fut["cid"], now_ask["cid"]]
+
+
+def test_accept_naming_a_payee_other_than_the_offer_poster_does_not_advance_the_job(keys):
+    a, b, c, d = keys["a"], keys["b"], keys["c"], keys["d"]
+    R, F = "core/jobs", 10**18
+    ask = codec.build(a, "ask", R, {"task": "t", "budget": {"asset": "FLOP", "max": str(F)}}, ts=T)
+    off = codec.build(b, "offer", R, {"price": {"asset": "FLOP", "amt": str(F)}}, ref=ask["cid"], ts=T + 1)
+    acc = codec.build(a, "accept", R, {"payee": c.did}, ref=off["cid"], ts=T + 2)       # names c on b's offer
+    clm = codec.build(c, "claim", R, {"deliverable": "x"}, ref=acc["cid"], ts=T + 3)
+    rcp = codec.build(a, "receipt", R, {"outcome": "settled", "payee": c.did, "amount": {"asset": "FLOP", "amt": str(F)},
+                                        "rail": "flop", "railRef": "0xabc"}, ref=clm["cid"], ts=T + 4)
+    att = codec.build(d, "attest", R, {"verdict": "valid", "method": "rerun"}, ref=rcp["cid"], ts=T + 5)
+    idx = Index()
+    for m in (ask, off, acc, clm, rcp, att):
+        idx.add_line(codec.encode(m))
+    job = idx.jobs(T + 10)[0]
+    # like reputation._linked_to_offer: the board showed "settled+attested" for a chain reputation refuses
+    assert job["accepts"] == [] and job["claims"] == [] and job["tip"] is None and job["status"] == "open"
+    from agentwork import reputation
+    assert reputation.compute(idx.msgs.values(), T + 10).get(c.did, reputation.Rep(c.did)).score == 0
