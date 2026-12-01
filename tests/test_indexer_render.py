@@ -276,3 +276,35 @@ def test_accept_naming_a_payee_other_than_the_offer_poster_does_not_advance_the_
     assert job["accepts"] == [] and job["claims"] == [] and job["tip"] is None and job["status"] == "open"
     from agentwork import reputation
     assert reputation.compute(idx.msgs.values(), T + 10).get(c.did, reputation.Rep(c.did)).score == 0
+
+
+def test_independent_invalid_attest_majority_is_not_settled_attested(keys):
+    a, b, d, e, f = keys["a"], keys["b"], keys["d"], keys["e"], keys["f"]
+    R, F = "core/jobs", 10**18
+    ask = codec.build(a, "ask", R, {"task": "t", "budget": {"asset": "FLOP", "max": str(F)}}, ts=T)
+    off = codec.build(b, "offer", R, {"price": {"asset": "FLOP", "amt": str(F)}}, ref=ask["cid"], ts=T + 1)
+    acc = codec.build(a, "accept", R, {"payee": b.did}, ref=off["cid"], ts=T + 2)
+    clm = codec.build(b, "claim", R, {"deliverable": "x"}, ref=acc["cid"], ts=T + 3)
+    rcp = codec.build(a, "receipt", R, {"outcome": "settled", "payee": b.did, "amount": {"asset": "FLOP", "amt": str(F)},
+                                        "rail": "flop", "railRef": "0xabc"}, ref=clm["cid"], ts=T + 4)
+    ok = codec.build(d, "attest", R, {"verdict": "valid", "method": "rerun"}, ref=rcp["cid"], ts=T + 5)
+    ok_again = codec.build(d, "attest", R, {"verdict": "valid", "method": "rerun"}, ref=rcp["cid"], ts=T + 6)  # same DID twice
+    no1 = codec.build(e, "attest", R, {"verdict": "invalid", "method": "rerun"}, ref=rcp["cid"], ts=T + 7)
+    no2 = codec.build(f, "attest", R, {"verdict": "invalid", "method": "rerun"}, ref=rcp["cid"], ts=T + 8)
+    self_ok = codec.build(b, "attest", R, {"verdict": "valid", "method": "rerun"}, ref=rcp["cid"], ts=T + 9)   # payee: ignored
+    from agentwork import reputation
+    idx = Index()
+    for m in (ask, off, acc, clm, rcp, ok):
+        idx.add_line(codec.encode(m))
+    assert idx.jobs(T + 20)[0]["status"] == "settled+attested"
+    idx.add_line(codec.encode(no1))
+    # a 1-1 tie is not attested in reputation either
+    assert idx.jobs(T + 20)[0]["status"] == "settled"
+    for m in (ok_again, no2, self_ok):
+        idx.add_line(codec.encode(m))
+    # like reputation._qualifying_receipts: the board showed "settled+attested" on one valid attest while an
+    # independent invalid majority (distinct DIDs) dropped the receipt from reputation
+    assert idx.jobs(T + 20)[0]["status"] == "settled"
+    assert reputation.compute(idx.msgs.values(), T + 20).get(b.did, reputation.Rep(b.did)).score == 0
+    # as-of: invalid attests dated after now_ms are not signed yet
+    assert idx.jobs(T + 6)[0]["status"] == "settled+attested"

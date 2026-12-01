@@ -238,9 +238,14 @@ class Index:
             attests = [x for r in receipts for x in kids[r["cid"]] if x["t"] == "attest"]
             if tip is not None:
                 status = tip["b"]["outcome"]
-                # as-of, like reputation._qualifying_receipts: an attest dated after now_ms is not signed yet
-                if status == "settled" and any(x["ref"] == tip["cid"] and x["b"]["verdict"] == "valid" and x["ts"] <= now_ms
-                                               and x["from"] not in (ask["from"], tip["b"]["payee"]) for x in attests):
+                # like reputation._qualifying_receipts: only as-of attests on the tip from DIDs that are neither
+                # payer nor payee count, by distinct DID, and it is attested only with at least one `valid` and
+                # fewer `invalid` than `valid` (an independent invalid majority does not show "settled+attested")
+                good, bad = set(), set()
+                for x in attests:
+                    if x["ref"] == tip["cid"] and x["ts"] <= now_ms and x["from"] not in (ask["from"], tip["b"]["payee"]):
+                        (good if x["b"]["verdict"] == "valid" else bad).add(x["from"])
+                if status == "settled" and good and len(bad) < len(good):
                     status = "settled+attested"
             elif claims:
                 status = "claimed"
