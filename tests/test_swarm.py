@@ -362,6 +362,33 @@ def test_contradictory_escrow_history_raises():
         ])
 
 
+def test_escrow_index_does_not_downgrade_terminal_state():
+    """A later locked fact must not replace released or refunded, in either order."""
+    base = {"v": swarm.FACT_V, "net": "flop-testnet", "rail": "flop-htlc", "ref": "0x" + "11" * 32,
+            "payer": "0x" + "aa" * 32, "payee": "0x" + "bb" * 32, "asset": "FLOP", "amt": "1",
+            "timeout": T + D, "policy": policy("0x" + "aa" * 32)}
+    # More approvals on the locked fact: this is the branch that used to overwrite.
+    locked = {**base, "state": "locked", "approvals": ["0x" + "aa" * 32, "0x" + "cc" * 32]}
+    released = {**base, "state": "released", "releaseRef": "0x" + "cc" * 32, "approvals": ["0x" + "aa" * 32]}
+    refunded = {**base, "state": "refunded", "approvals": ["0x" + "aa" * 32]}
+    for terminal in (released, refunded):
+        for facts in ([terminal, locked], [locked, terminal]):
+            idx = swarm.escrow_index(facts)
+            assert idx[base["ref"]]["state"] == terminal["state"]
+
+
+def test_later_locked_fact_does_not_unrelease_a_finished_child():
+    L = Log()
+    p = L.parent()
+    c = L.child(p, "bob", dt=1000)
+    released = L.facts[-1]
+    locked = {k: v for k, v in released.items() if k != "releaseRef"}
+    locked["state"] = "locked"
+    L.facts.append(locked)
+    ch = one(L.board(), c["ask"]["cid"])
+    assert ch["status"] == "final" and ch["counted"]
+
+
 def test_params_refuse_bad_knobs():
     with pytest.raises(ValueError):
         swarm.Params(challenge_ms=-1)

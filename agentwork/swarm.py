@@ -237,7 +237,14 @@ def _sig_in_policy(policy: dict) -> str:
 
 
 def escrow_index(facts: Iterable[dict]) -> dict[str, dict]:
-    """ref -> fact. Two facts for one ref must agree (locked -> released or locked -> refunded)."""
+    """ref -> fact. Two facts for one ref must agree (locked -> released or locked -> refunded).
+
+    A later locked fact never replaces a terminal released or refunded state.
+    Fact order is not a clock, so [released, locked] must fold the same as
+    [locked, released]. The previous 'replace unless this fact is a locked
+    with fewer approvals' rule let a later locked fact overwrite a finished
+    escrow when approvals were equal or longer.
+    """
     out: dict[str, dict] = {}
     for raw in facts:
         f = check_escrow(raw)
@@ -253,6 +260,10 @@ def escrow_index(facts: Iterable[dict]) -> dict[str, dict]:
             raise SwarmError(f"escrow {f['ref']}: both released and refunded")
         if old["state"] == "released" and f["state"] == "released" and old["releaseRef"] != f["releaseRef"]:
             raise SwarmError(f"escrow {f['ref']}: two different releases")
+        # Terminal states stay terminal. A later locked fact can only add
+        # approvals while the escrow is still locked.
+        if old["state"] in ("released", "refunded") and f["state"] == "locked":
+            continue
         if f["state"] != "locked" or len(f.get("approvals") or []) >= len(old.get("approvals") or []):
             out[f["ref"]] = f
     return out
