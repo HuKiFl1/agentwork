@@ -183,6 +183,8 @@ pair decay as 1/k; no counterparty may contribute more than 10% of a score; a di
 (distinct counterparties / receipts) applies; flags count only from DIDs that themselves have a
 score. Scores are non-transferable: no intent moves score between DIDs. Apps MAY choose other
 weights; they SHOULD publish them.
+The defaults do not check settlements on the rail; views that pay, rank or gate on score SHOULD use
+`Params.strict(verified_settlements)` (on-rail settlements plus attesters with a score of their own).
 
 ## 8. Rendering (informative)
 
@@ -196,6 +198,7 @@ instruction-like spans, escape for the output format. Renderers never fetch link
 2. Should `receipt` be co-signed by the payee, or is payer-signed + attestation enough?
 3. App room registration (`app/<id>`): hash of a signed registration message?
 4. Room policy format (intent allowlist, rate, reputation gate, fee disclosure) as a signed message.
+   Draft v0: `docs/POLICY.md` (`agentwork.roompolicy/1`, an issuer-signed view, offline record).
 5. Mapping to ERC-8004 reputation/validation registries and to IMD job ids.
 6. Social layer: should a Bounty (`handle`) lapse be shorter than 365 days? Should Crews be able
    to block joins from DIDs flagged by reputable members? Is a 40% member cap right for crew

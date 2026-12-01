@@ -10,7 +10,8 @@ Only *weight-bearing* evidence counts:
    is neither payer nor payee, and no more `invalid` than `valid` attestations;
 3. it is the payer's *latest* receipt for that claim (see "Corrections" below);
 4. optionally, the (rail, railRef) pair is present in a caller-supplied set of
-   settlements the caller verified on the rail itself (recommended for production).
+   settlements the caller verified on the rail itself (recommended for production;
+   `Params.strict(verified)` requires it and an attester score, see its docstring).
 
 Score for the payee (worker) of each counted receipt:
 
@@ -48,6 +49,7 @@ from typing import Iterable
 from . import codec
 
 DAY_MS = 86_400_000
+STRICT_MIN_ATTESTER_SCORE = 0.01  # any recent counted history; a fresh DID scores 0 (a higher bar is a view's choice)
 
 
 @dataclass(frozen=True)
@@ -86,6 +88,37 @@ class Params:
         for a, d in dict(self.decimals).items():
             if not isinstance(d, int) or isinstance(d, bool) or not 0 <= d <= 77:
                 raise ValueError(f"Params.decimals[{a!r}] must be an int in 0..77, got {d!r}")
+        # a set of strings (or a list) never matched a (rail, railRef) pair, so every receipt was
+        # silently dropped; a str trusted_attesters matched DIDs by substring
+        vs = self.verified_settlements
+        if vs is not None and (not isinstance(vs, frozenset) or not all(
+                isinstance(x, tuple) and len(x) == 2 and all(isinstance(y, str) for y in x) for x in vs)):
+            raise ValueError("Params.verified_settlements must be None or a frozenset of (rail, railRef) str pairs")
+        ta = self.trusted_attesters
+        if ta is not None and (not isinstance(ta, frozenset) or not all(isinstance(x, str) for x in ta)):
+            raise ValueError("Params.trusted_attesters must be None or a frozenset of DIDs")
+
+    @classmethod
+    def strict(cls, verified_settlements: frozenset, **kw) -> "Params":
+        """Preset for a view that pays, ranks or gates on score (recommended over the defaults).
+
+        The defaults count a receipt on a non-blank `railRef` and one `valid` attest from any
+        third-party DID, so a farm of one-shot payers (each under `cap_frac`, diversity 1) and
+        fresh attester DIDs scores a worker with no money moving. `strict` requires both:
+
+        * `verified_settlements`: the (rail, railRef) pairs the caller checked on the rail itself.
+          It is required (no default); an empty set counts nothing, so it fails closed.
+        * `min_attester_score` = STRICT_MIN_ATTESTER_SCORE: an attester needs a pass-1 score of
+          its own, so a DID created to attest counts for nothing.
+
+        On-rail verification is the load-bearing check: the two-pass attester rule looks one level
+        deep, so a farm that first scores its attesters on fake receipts gets past
+        `min_attester_score` alone. Other knobs pass through as keyword arguments.
+        """
+        if verified_settlements is None:
+            raise ValueError("Params.strict needs verified_settlements (an empty frozenset counts nothing)")
+        kw.setdefault("min_attester_score", STRICT_MIN_ATTESTER_SCORE)
+        return cls(verified_settlements=verified_settlements, **kw)
 
 
 @dataclass

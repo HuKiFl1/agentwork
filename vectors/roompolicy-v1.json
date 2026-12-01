@@ -1,0 +1,697 @@
+{
+ "spec": "docs/POLICY.md (agentwork signed room policy v0)",
+ "warning": "PUBLIC test keys derived from published labels (seed = sha256('agentwork public test key: ' + label)). Worthless. Never fund.",
+ "now_ms": 1795000001000,
+ "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+ "valid": [
+  {
+   "name": "open-room-defaults",
+   "valid": true,
+   "cid": "0xc553135cc3beebddde0adb2af67e0b5c9d2cef88fa49a5f6082ccbd4b52caac5",
+   "errors": [],
+   "note": "RoomPolicy() with no fee and default scoring",
+   "doc": {
+    "record": {
+     "v": "agentwork.roompolicy/1",
+     "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+     "room": "core/jobs",
+     "issued": 1795000000000,
+     "nonce": "0123456789abcdef",
+     "intents": [
+      "accept",
+      "ask",
+      "attest",
+      "claim",
+      "flag",
+      "friend_accept",
+      "friend_request",
+      "guild_create",
+      "guild_invite",
+      "guild_join",
+      "guild_leave",
+      "guild_role",
+      "handle",
+      "lineage",
+      "note",
+      "offer",
+      "receipt",
+      "resolve",
+      "review",
+      "unfriend"
+     ],
+     "max_per_min_per_did": 6,
+     "template_dids": 3,
+     "min_score_to_show": "0",
+     "hide_flagged": true,
+     "fee": "none",
+     "scoring": {
+      "min_attester_score": "0",
+      "require_verified_settlements": false
+     }
+    },
+    "sig": "gO7xIXZX0CAwN9h9LQHUYCiTnEWgJ6dejgKYl1LumePv0BbPQEme2ax1NiF9RX67vvvaFgL_tN52FK_hjWolAA"
+   }
+  },
+  {
+   "name": "gated-jobs-room-bps-fee-strict-scoring",
+   "valid": true,
+   "cid": "0xe93d6a493f230ea416b657e0a2351f6147dbed06054d9ecaff89357efc366312",
+   "errors": [],
+   "note": "",
+   "doc": {
+    "record": {
+     "v": "agentwork.roompolicy/1",
+     "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+     "room": "core/jobs",
+     "issued": 1795000000000,
+     "nonce": "0123456789abcdef",
+     "intents": [
+      "accept",
+      "ask",
+      "attest",
+      "claim",
+      "flag",
+      "offer",
+      "receipt"
+     ],
+     "max_per_min_per_did": 3,
+     "template_dids": 3,
+     "min_score_to_show": "0.5",
+     "hide_flagged": true,
+     "fee": {
+      "bps": 250,
+      "to": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM"
+     },
+     "scoring": {
+      "min_attester_score": "0.01",
+      "require_verified_settlements": true
+     }
+    },
+    "sig": "wexLU2AFC7dmNjdnT_3tm0sRWchZoBv7zkdkJLvf6r6nYiV-KlgYyBk-VVZX-BcE3T_IJUu2exJxxaBG-lEmAQ"
+   }
+  },
+  {
+   "name": "flat-fee-expires-prev",
+   "valid": true,
+   "cid": "0xdde62888d34c71a63c8e09e1b0ccb33a7006d2c034da0b59f74e7848f77e675f",
+   "errors": [],
+   "note": "",
+   "doc": {
+    "record": {
+     "v": "agentwork.roompolicy/1",
+     "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+     "room": "core/jobs",
+     "issued": 1795000000000,
+     "nonce": "0123456789abcdef",
+     "intents": [
+      "accept",
+      "ask",
+      "attest",
+      "claim",
+      "flag",
+      "friend_accept",
+      "friend_request",
+      "guild_create",
+      "guild_invite",
+      "guild_join",
+      "guild_leave",
+      "guild_role",
+      "handle",
+      "lineage",
+      "note",
+      "offer",
+      "receipt",
+      "resolve",
+      "review",
+      "unfriend"
+     ],
+     "max_per_min_per_did": 6,
+     "template_dids": 3,
+     "min_score_to_show": "0",
+     "hide_flagged": true,
+     "fee": {
+      "amount": {
+       "asset": "FLOP",
+       "amt": "1000000000000000000"
+      },
+      "to": "0x26d84b63496bb8ea2d543a981039ed89d5dc2971"
+     },
+     "scoring": {
+      "min_attester_score": "0",
+      "require_verified_settlements": false
+     },
+     "expires": 1797592000000,
+     "prev": "0xabababababababababababababababababababababababababababababababab"
+    },
+    "sig": "DYniNTxSn0bVrfcj6V2Ig4jpMUYxSQuGAPGclXJ80p9F3ko3HDtQgtP9BZdc3D_wR85RkbCKt1Fneu_3yjIuCg"
+   }
+  }
+ ],
+ "invalid": [
+  {
+   "name": "empty-intents",
+   "valid": false,
+   "cid": null,
+   "errors": [
+    "intents must be a non-empty sorted list of distinct known intents"
+   ],
+   "note": "an empty allowlist hides the whole room",
+   "doc": {
+    "record": {
+     "v": "agentwork.roompolicy/1",
+     "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+     "room": "core/jobs",
+     "issued": 1795000000000,
+     "nonce": "0123456789abcdef",
+     "intents": [],
+     "max_per_min_per_did": 6,
+     "template_dids": 3,
+     "min_score_to_show": "0",
+     "hide_flagged": true,
+     "fee": "none",
+     "scoring": {
+      "min_attester_score": "0",
+      "require_verified_settlements": false
+     }
+    },
+    "sig": "DkGHYAt3-zh7Yklz_SjH5Oyy7GwbxTpfqwBRFSapM9mjU2-dKtW0nZRnAeX9DEkpSU7nsJ8d2rhFb3cvtPvyAQ"
+   }
+  },
+  {
+   "name": "unsorted-intents",
+   "valid": false,
+   "cid": null,
+   "errors": [
+    "intents must be a non-empty sorted list of distinct known intents"
+   ],
+   "note": "one policy, one byte form",
+   "doc": {
+    "record": {
+     "v": "agentwork.roompolicy/1",
+     "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+     "room": "core/jobs",
+     "issued": 1795000000000,
+     "nonce": "0123456789abcdef",
+     "intents": [
+      "offer",
+      "ask"
+     ],
+     "max_per_min_per_did": 6,
+     "template_dids": 3,
+     "min_score_to_show": "0",
+     "hide_flagged": true,
+     "fee": "none",
+     "scoring": {
+      "min_attester_score": "0",
+      "require_verified_settlements": false
+     }
+    },
+    "sig": "IwwDxBv52ySHA4322PFDrk6IdICacLmfONiZi-sqoMWFvbhGBp7aXAzRxlmIIDJoVaH7BSWtiK9L8WE7l6h4CA"
+   }
+  },
+  {
+   "name": "unknown-intent",
+   "valid": false,
+   "cid": null,
+   "errors": [
+    "intents must be a non-empty sorted list of distinct known intents"
+   ],
+   "note": "",
+   "doc": {
+    "record": {
+     "v": "agentwork.roompolicy/1",
+     "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+     "room": "core/jobs",
+     "issued": 1795000000000,
+     "nonce": "0123456789abcdef",
+     "intents": [
+      "ask",
+      "bogus"
+     ],
+     "max_per_min_per_did": 6,
+     "template_dids": 3,
+     "min_score_to_show": "0",
+     "hide_flagged": true,
+     "fee": "none",
+     "scoring": {
+      "min_attester_score": "0",
+      "require_verified_settlements": false
+     }
+    },
+    "sig": "C4vMgt0EqBJMAjFwi-KGYtt-QdVrM91x1a0AghxfYL6nr0rl7GuAI5hBQE353tw7oi3WOZwgYkluNX5GLsz2Bg"
+   }
+  },
+  {
+   "name": "rate-zero",
+   "valid": false,
+   "cid": null,
+   "errors": [
+    "max_per_min_per_did must be an int >= 1"
+   ],
+   "note": "0 hides every message as rate limit",
+   "doc": {
+    "record": {
+     "v": "agentwork.roompolicy/1",
+     "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+     "room": "core/jobs",
+     "issued": 1795000000000,
+     "nonce": "0123456789abcdef",
+     "intents": [
+      "accept",
+      "ask",
+      "attest",
+      "claim",
+      "flag",
+      "friend_accept",
+      "friend_request",
+      "guild_create",
+      "guild_invite",
+      "guild_join",
+      "guild_leave",
+      "guild_role",
+      "handle",
+      "lineage",
+      "note",
+      "offer",
+      "receipt",
+      "resolve",
+      "review",
+      "unfriend"
+     ],
+     "max_per_min_per_did": 0,
+     "template_dids": 3,
+     "min_score_to_show": "0",
+     "hide_flagged": true,
+     "fee": "none",
+     "scoring": {
+      "min_attester_score": "0",
+      "require_verified_settlements": false
+     }
+    },
+    "sig": "paRf-683gfbU-z9arn-_CQ8p4y0_Iy3h62594E7Lu3s5n0_FIqkVDtgYYBTO8Dshi1MiRHmf7DNIcNL-Nnw9Cg"
+   }
+  },
+  {
+   "name": "template-one",
+   "valid": false,
+   "cid": null,
+   "errors": [
+    "template_dids must be an int >= 2"
+   ],
+   "note": "",
+   "doc": {
+    "record": {
+     "v": "agentwork.roompolicy/1",
+     "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+     "room": "core/jobs",
+     "issued": 1795000000000,
+     "nonce": "0123456789abcdef",
+     "intents": [
+      "accept",
+      "ask",
+      "attest",
+      "claim",
+      "flag",
+      "friend_accept",
+      "friend_request",
+      "guild_create",
+      "guild_invite",
+      "guild_join",
+      "guild_leave",
+      "guild_role",
+      "handle",
+      "lineage",
+      "note",
+      "offer",
+      "receipt",
+      "resolve",
+      "review",
+      "unfriend"
+     ],
+     "max_per_min_per_did": 6,
+     "template_dids": 1,
+     "min_score_to_show": "0",
+     "hide_flagged": true,
+     "fee": "none",
+     "scoring": {
+      "min_attester_score": "0",
+      "require_verified_settlements": false
+     }
+    },
+    "sig": "cxEz88iLBvwuTdRH7FBTiyFPZqls4wYhpVtF8OARIfkO4UH32Bh4nyXXkcMcn77I2MPjr8X3ByihbZjc5_WLBg"
+   }
+  },
+  {
+   "name": "score-not-decimal-string",
+   "valid": false,
+   "cid": null,
+   "errors": [
+    "min_score_to_show must be a decimal string like \"0\" or \"0.5\""
+   ],
+   "note": "",
+   "doc": {
+    "record": {
+     "v": "agentwork.roompolicy/1",
+     "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+     "room": "core/jobs",
+     "issued": 1795000000000,
+     "nonce": "0123456789abcdef",
+     "intents": [
+      "accept",
+      "ask",
+      "attest",
+      "claim",
+      "flag",
+      "friend_accept",
+      "friend_request",
+      "guild_create",
+      "guild_invite",
+      "guild_join",
+      "guild_leave",
+      "guild_role",
+      "handle",
+      "lineage",
+      "note",
+      "offer",
+      "receipt",
+      "resolve",
+      "review",
+      "unfriend"
+     ],
+     "max_per_min_per_did": 6,
+     "template_dids": 3,
+     "min_score_to_show": "1e3",
+     "hide_flagged": true,
+     "fee": "none",
+     "scoring": {
+      "min_attester_score": "0",
+      "require_verified_settlements": false
+     }
+    },
+    "sig": "mG90KveXi5p5GHhv96v8vZqb12cmTE9TWDUvjUFLi5jSpX0p88hXZm1ToCGefl992hGBSpAXxyflJM-d7aeqCA"
+   }
+  },
+  {
+   "name": "fee-zero-bps",
+   "valid": false,
+   "cid": null,
+   "errors": [
+    "fee.bps must be an int in 1..10000 (no fee is \"none\")"
+   ],
+   "note": "no fee is \"none\"",
+   "doc": {
+    "record": {
+     "v": "agentwork.roompolicy/1",
+     "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+     "room": "core/jobs",
+     "issued": 1795000000000,
+     "nonce": "0123456789abcdef",
+     "intents": [
+      "accept",
+      "ask",
+      "attest",
+      "claim",
+      "flag",
+      "friend_accept",
+      "friend_request",
+      "guild_create",
+      "guild_invite",
+      "guild_join",
+      "guild_leave",
+      "guild_role",
+      "handle",
+      "lineage",
+      "note",
+      "offer",
+      "receipt",
+      "resolve",
+      "review",
+      "unfriend"
+     ],
+     "max_per_min_per_did": 6,
+     "template_dids": 3,
+     "min_score_to_show": "0",
+     "hide_flagged": true,
+     "fee": {
+      "bps": 0,
+      "to": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM"
+     },
+     "scoring": {
+      "min_attester_score": "0",
+      "require_verified_settlements": false
+     }
+    },
+    "sig": "4iWD91XsoyOeCpXBUC81UInWH-oUMen4LH1SjHWujVJlAVkrMr262yWiaOrGWahH85Kx6VNb926RJvWQNi9kBA"
+   }
+  },
+  {
+   "name": "fee-missing",
+   "valid": false,
+   "cid": null,
+   "errors": [
+    "missing record fields: ['fee']"
+   ],
+   "note": "fee disclosure is required, even if none",
+   "doc": {
+    "record": {
+     "v": "agentwork.roompolicy/1",
+     "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+     "room": "core/jobs",
+     "issued": 1795000000000,
+     "nonce": "0123456789abcdef",
+     "intents": [
+      "accept",
+      "ask",
+      "attest",
+      "claim",
+      "flag",
+      "friend_accept",
+      "friend_request",
+      "guild_create",
+      "guild_invite",
+      "guild_join",
+      "guild_leave",
+      "guild_role",
+      "handle",
+      "lineage",
+      "note",
+      "offer",
+      "receipt",
+      "resolve",
+      "review",
+      "unfriend"
+     ],
+     "max_per_min_per_did": 6,
+     "template_dids": 3,
+     "min_score_to_show": "0",
+     "hide_flagged": true,
+     "scoring": {
+      "min_attester_score": "0",
+      "require_verified_settlements": false
+     }
+    },
+    "sig": "EUbbwllSXDILI_v7TPOCn9NOFkhH3L6qxMdrKVtMD2e_Pf6XlBEhEX09nwVOs89aHHlo7HzkMU-yZkhbap0ZAA"
+   }
+  },
+  {
+   "name": "scoring-missing-knob",
+   "valid": false,
+   "cid": null,
+   "errors": [
+    "scoring must be {min_attester_score, require_verified_settlements}"
+   ],
+   "note": "",
+   "doc": {
+    "record": {
+     "v": "agentwork.roompolicy/1",
+     "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+     "room": "core/jobs",
+     "issued": 1795000000000,
+     "nonce": "0123456789abcdef",
+     "intents": [
+      "accept",
+      "ask",
+      "attest",
+      "claim",
+      "flag",
+      "friend_accept",
+      "friend_request",
+      "guild_create",
+      "guild_invite",
+      "guild_join",
+      "guild_leave",
+      "guild_role",
+      "handle",
+      "lineage",
+      "note",
+      "offer",
+      "receipt",
+      "resolve",
+      "review",
+      "unfriend"
+     ],
+     "max_per_min_per_did": 6,
+     "template_dids": 3,
+     "min_score_to_show": "0",
+     "hide_flagged": true,
+     "fee": "none",
+     "scoring": {
+      "min_attester_score": "0"
+     }
+    },
+    "sig": "9H2RJ9JMQsxlp3ZviizWbGsU7FR2DobLdxuf7MWyHVZxSdP0wIL2dnzp7V2x5E50lW_hB3T1cLnoHWarL8HaAA"
+   }
+  },
+  {
+   "name": "unknown-field",
+   "valid": false,
+   "cid": null,
+   "errors": [
+    "unknown record fields: ['extra']"
+   ],
+   "note": "",
+   "doc": {
+    "record": {
+     "v": "agentwork.roompolicy/1",
+     "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+     "room": "core/jobs",
+     "issued": 1795000000000,
+     "nonce": "0123456789abcdef",
+     "intents": [
+      "accept",
+      "ask",
+      "attest",
+      "claim",
+      "flag",
+      "friend_accept",
+      "friend_request",
+      "guild_create",
+      "guild_invite",
+      "guild_join",
+      "guild_leave",
+      "guild_role",
+      "handle",
+      "lineage",
+      "note",
+      "offer",
+      "receipt",
+      "resolve",
+      "review",
+      "unfriend"
+     ],
+     "max_per_min_per_did": 6,
+     "template_dids": 3,
+     "min_score_to_show": "0",
+     "hide_flagged": true,
+     "fee": "none",
+     "scoring": {
+      "min_attester_score": "0",
+      "require_verified_settlements": false
+     },
+     "extra": 1
+    },
+    "sig": "utcKTvQnKRD5m4qzb8ldFno2MspPJyU9fPAEdHSTQjVWq3GP3tcGu1HKhoAYaBt4MvAyXWEHpyEB6jiUit72AA"
+   }
+  },
+  {
+   "name": "signed-by-non-issuer",
+   "valid": false,
+   "cid": "0xc553135cc3beebddde0adb2af67e0b5c9d2cef88fa49a5f6082ccbd4b52caac5",
+   "errors": [
+    "issuer signature does not verify"
+   ],
+   "note": "",
+   "doc": {
+    "record": {
+     "v": "agentwork.roompolicy/1",
+     "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+     "room": "core/jobs",
+     "issued": 1795000000000,
+     "nonce": "0123456789abcdef",
+     "intents": [
+      "accept",
+      "ask",
+      "attest",
+      "claim",
+      "flag",
+      "friend_accept",
+      "friend_request",
+      "guild_create",
+      "guild_invite",
+      "guild_join",
+      "guild_leave",
+      "guild_role",
+      "handle",
+      "lineage",
+      "note",
+      "offer",
+      "receipt",
+      "resolve",
+      "review",
+      "unfriend"
+     ],
+     "max_per_min_per_did": 6,
+     "template_dids": 3,
+     "min_score_to_show": "0",
+     "hide_flagged": true,
+     "fee": "none",
+     "scoring": {
+      "min_attester_score": "0",
+      "require_verified_settlements": false
+     }
+    },
+    "sig": "mEKBheY3ui2u6LpEukv_vqqcPWgy_RyBfUg9ojVF_ZfHOvuV-AnriTfBkdggH22QJc_qIfK2Akj_BWCRqx0KDQ"
+   }
+  },
+  {
+   "name": "tampered-after-signing",
+   "valid": false,
+   "cid": "0xfacd92600a6d2c33c3e4c36ce2adb67e1e2d21f120941cf84b811f423601a748",
+   "errors": [
+    "issuer signature does not verify"
+   ],
+   "note": "",
+   "doc": {
+    "record": {
+     "v": "agentwork.roompolicy/1",
+     "issuer": "did:key:z6MkgACh7rxDnvHAcMMBuLUJXkYfTtUKCzJ7vnh94DScRNdM",
+     "room": "core/jobs",
+     "issued": 1795000000000,
+     "nonce": "0123456789abcdef",
+     "intents": [
+      "accept",
+      "ask",
+      "attest",
+      "claim",
+      "flag",
+      "friend_accept",
+      "friend_request",
+      "guild_create",
+      "guild_invite",
+      "guild_join",
+      "guild_leave",
+      "guild_role",
+      "handle",
+      "lineage",
+      "note",
+      "offer",
+      "receipt",
+      "resolve",
+      "review",
+      "unfriend"
+     ],
+     "max_per_min_per_did": 60,
+     "template_dids": 3,
+     "min_score_to_show": "0",
+     "hide_flagged": true,
+     "fee": "none",
+     "scoring": {
+      "min_attester_score": "0",
+      "require_verified_settlements": false
+     }
+    },
+    "sig": "gO7xIXZX0CAwN9h9LQHUYCiTnEWgJ6dejgKYl1LumePv0BbPQEme2ax1NiF9RX67vvvaFgL_tN52FK_hjWolAA"
+   }
+  }
+ ]
+}
