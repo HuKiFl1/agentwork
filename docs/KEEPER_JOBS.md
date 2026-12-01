@@ -147,3 +147,7 @@ Optional `--links` (JSONL `{"did", "flop"}` from verified key-links) and `--oper
 3. Should `Params` move into the signed room policy (SPEC §9 q4), so each room publishes its gate,
    challenge window and wash window?
 4. Per-ask gates (Keep3r's per-job `isMinKeeper`) need a body field; worth a schema bump?
+
+A follow-up draft, [SPONSORED_SESSIONS.md](SPONSORED_SESSIONS.md), uses keeper escrow facts for a
+one-way referral top-up of a newcomer's first session. It exists because a Testnet channel has a
+single `agent`, so the sponsor cannot open the session and still have the newcomer earn the voucher.

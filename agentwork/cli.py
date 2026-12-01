@@ -485,6 +485,56 @@ def cmd_keeper(a):
     print(json.dumps({"summary": keeper.summary(board), "jobs": rows}, indent=1, sort_keys=True, ensure_ascii=False))
 
 
+
+def cmd_sponsor(a):
+    """Sponsored first sessions (docs/SPONSORED_SESSIONS.md): read-only referral top-up board (Testnet only)."""
+    from . import sponsor
+    now = _now(a)
+    idx = _load(a)
+    msgs = sorted(idx.msgs.values(), key=idx.order_key)
+    facts = _jsonl_file(a.escrows, "--escrows") if a.escrows else []
+    links = []
+    if a.links:
+        for r in _jsonl_file(a.links, "--links"):
+            if not isinstance(r, dict) or not isinstance(r.get("did"), str) or not isinstance(r.get("flop"), str):
+                raise CliError('--links: each row must be {"did": "did:key:...", "flop": "<SS58 or 0x account>"} from a verified key-link')
+            links.append((r["did"], r["flop"]))
+    ops = {}
+    if a.operators:
+        rows = _jsonl_file(a.operators, "--operators")
+        if len(rows) != 1 or not isinstance(rows[0], dict):
+            raise CliError('--operators must be one JSON object {"did:key:...": "operator label"}')
+        ops = rows[0]
+    try:
+        board = sponsor.sponsorships(msgs, facts, now, links=links, operators=ops)
+    except sponsor.SponsorError as e:
+        raise CliError(f"--escrows/--links: {e}") from None
+    if a.for_did:
+        did = _did_filter(a.for_did)
+        try:
+            rows = sponsor.for_did(board, did, msgs, now, links=links, operators=ops)
+        except sponsor.SponsorError as e:
+            raise CliError(str(e)) from None
+        print(json.dumps({"for": did, "fillable": [r for r in rows if r["ok"] or a.all]},
+                         indent=1, sort_keys=True, ensure_ascii=False))
+        return
+    rows = board
+    if a.counted:
+        rows = [r for r in rows if r["counted"]]
+    if a.md:
+        print("| ask | status | sponsor | newcomer | counted | referrals_settled | voucher account | reasons |")
+        print("|---|---|---|---|---|---|---|---|")
+        for r in rows:
+            reasons = "; ".join(r["reasons"]).replace("|", "/")
+            acct = (r["voucher_account"] or "")[-8:]
+            print(f"| {r['cid'][:12]} | {r['status']} | {(r['sponsor'] or '')[-8:]} | {(r['newcomer'] or '')[-8:]} "
+                  f"| {'yes' if r['counted'] else 'no'} | {'yes' if r['referral_settled'] else 'no'} "
+                  f"| {acct} | {reasons} |")
+        return
+    print(json.dumps({"summary": sponsor.summary(board), "referral_events": sponsor.referral_events(board),
+                      "sponsorships": rows}, indent=1, sort_keys=True, ensure_ascii=False))
+
+
 def cmd_ge(a):
     from . import exchange
     _positive("--slots", a.slots)  # before --state is read; 0 used to fail later as "all 0 offer slots are in use"
@@ -617,6 +667,18 @@ def main(argv=None):
     s.add_argument("--all", action="store_true", help="with --for: also list jobs it may not bid on, with the reason")
     s.add_argument("--md", action="store_true", help="markdown table instead of JSON")
     s.set_defaults(f=cmd_keeper)
+    s = sub.add_parser("sponsor", help="sponsored first sessions: referral top-up for a newcomer's first Testnet session (read-only; no split vouchers)")
+    s.add_argument("--src", nargs="*", help="local files (agb1 lines, JSONL records, room dumps)")
+    s.add_argument("--technocore-room", nargs="*", help="read-only fetch of these Technocore rooms")
+    s.add_argument("--limit", type=int, default=200); s.add_argument("--now", type=int)
+    s.add_argument("--escrows", help="escrow facts read from the rail (JSON list or JSONL, agentwork.keeper-escrow/1)")
+    s.add_argument("--links", help='verified key-links as JSONL rows {"did": ..., "flop": ...} (default: Path A, the key is the wallet)')
+    s.add_argument("--operators", help='JSON object did -> operator label (only ever blocks related parties)')
+    s.add_argument("--counted", action="store_true", help="keep only sponsorships that count (final, independent, referral credit to the sponsor)")
+    s.add_argument("--for", dest="for_did", help="list open sponsorships this DID may take as a newcomer")
+    s.add_argument("--all", action="store_true", help="with --for: also list ones they may not take, with the reason")
+    s.add_argument("--md", action="store_true", help="markdown table instead of JSON")
+    s.set_defaults(f=cmd_sponsor)
     s = sub.add_parser("ge", help="Grand Exchange: off-chain order book for agent jobs (testnet play money)")
     s.add_argument("action", choices=["buy", "sell", "abort", "collect", "book", "guide", "history", "receipts", "feed"])
     s.add_argument("--state", default=str(Path.home() / ".agentwork" / "ge.jsonl"), help="event log (JSONL)")
