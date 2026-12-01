@@ -3,7 +3,9 @@
 Only *weight-bearing* evidence counts:
 
 1. a `receipt` with outcome `settled`, a settlement reference (`rail` + `railRef`),
-   a known asset, payer != payee, and (by default) `ref` pointing at the payee's `claim`;
+   a known asset, payer != payee, and (by default) linked claim -> accept -> offer -> ask:
+   `ref` is the payee's `claim` on the asker's (= payer's) `accept` naming the payee, of the
+   payee's `offer`, and the receipt amount equals that offer's `price` (fail closed);
 2. at least one independent `attest` (verdict `valid`) on that receipt from a DID that
    is neither payer nor payee, and no more `invalid` than `valid` attestations;
 3. it is the payer's *latest* receipt for that claim (see "Corrections" below);
@@ -31,7 +33,8 @@ attestation majority drops a receipt the same way. Both the original and the cor
 stay in the log, so the history shows what was claimed and what replaced it. A payer can
 only ever move one counterparty's share, which `cap_frac` already bounds.
 
-Receipts, attestations and flags dated after `now_ms` are not applied yet (as-of semantics).
+Receipts, attestations and flags dated after `now_ms` are not applied yet, and a receipt is not
+claim-linked to a claim dated after `now_ms` (as-of semantics).
 
 Everything is recomputable by anyone from the same log; parameters are explicit.
 """
@@ -146,6 +149,36 @@ def _receipt_tips(idx: dict[str, dict], now_ms: int) -> dict[tuple, dict]:
 receipt_tips = _receipt_tips  # public: the indexer uses the same chain rule for job status
 
 
+def _as_of(idx: dict[str, dict], cid, t: str, now_ms: int) -> dict | None:
+    m = idx.get(cid) if isinstance(cid, str) else None
+    # as-of: a message dated after now_ms is not in the log yet, so nothing links through it
+    return m if m is not None and m["t"] == t and m["ts"] <= now_ms else None
+
+
+def _linked_to_offer(idx: dict[str, dict], r: dict, now_ms: int) -> bool:
+    """Walk receipt -> claim -> accept -> offer -> ask (SPEC §7, issue #1 / RFC §9.2). Fail closed.
+
+    The receipt counts only if every link exists as of now_ms and agrees: the claim is the payee's,
+    on an accept that names that payee, made by the asker (who is also the receipt's payer, like
+    indexer.jobs), on an offer posted by the payee, and the receipt amount (asset and base units)
+    equals that accepted offer's price. Unlinkable or mismatched receipts do not count.
+    """
+    b = r["b"]
+    payer, payee = r["from"], b["payee"]
+    claim = _as_of(idx, r.get("ref"), "claim", now_ms)
+    accept = claim and _as_of(idx, claim.get("ref"), "accept", now_ms)
+    offer = accept and _as_of(idx, accept.get("ref"), "offer", now_ms)
+    ask = offer and _as_of(idx, offer.get("ref"), "ask", now_ms)
+    if not (claim and accept and offer and ask):
+        return False
+    if not (claim["from"] == payee == accept["b"]["payee"] == offer["from"]):
+        return False
+    if not (ask["from"] == accept["from"] == payer):
+        return False
+    price, amount = offer["b"]["price"], b["amount"]
+    return price["asset"] == amount["asset"] and int(price["amt"]) == int(amount["amt"])
+
+
 def _qualifying_receipts(idx: dict[str, dict], now_ms: int, p: Params, attester_ok) -> list[dict]:
     attests: dict[str, list[dict]] = defaultdict(list)
     for m in idx.values():
@@ -168,10 +201,8 @@ def _qualifying_receipts(idx: dict[str, dict], now_ms: int, p: Params, attester_
             continue
         if p.verified_settlements is not None and (b["rail"], b["railRef"]) not in p.verified_settlements:
             continue
-        if p.require_claim_link:
-            claim = idx.get(m["ref"])
-            if not claim or claim["t"] != "claim" or claim["from"] != payee:
-                continue
+        if p.require_claim_link and not _linked_to_offer(idx, m, now_ms):
+            continue
         good, bad = set(), set()
         for a in attests.get(m["cid"], ()):
             who = a["from"]
@@ -271,10 +302,8 @@ def find_rings(messages: Iterable[dict], now_ms: int, params: Params | None = No
             continue
         if not (now_ms - p.window_ms <= m["ts"] <= now_ms):
             continue
-        if p.require_claim_link:
-            claim = idx.get(m["ref"])
-            if not claim or claim["t"] != "claim" or claim["from"] != payee:
-                continue
+        if p.require_claim_link and not _linked_to_offer(idx, m, now_ms):
+            continue
         edges[payer][payee] += 1
     out: list[dict] = []
     left = budget

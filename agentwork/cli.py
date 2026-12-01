@@ -311,12 +311,14 @@ def cmd_lineage(a):
     except OSError as e:  # directory or unreadable --log
         raise CliError(f"--log: {e.strerror}: {a.log}") from None
     if a.action == "verify":
-        anchor = None
+        anchor, anchors = None, None
         if a.anchor is not None:
             seq, sep, cid = a.anchor.partition(":")
-            if not sep or not seq.isdigit() or not cid:
+            if not sep or not re.fullmatch(r"[0-9]{1,16}", seq) or not cid:  # ASCII only ("²".isdigit() is True but int() raises); <= 16 digits like head rows (int() raises past 4300)
                 raise CliError("--anchor must be SEQ:CID, e.g. 41:0xabc...")
             anchor = (int(seq), cid)
+        if a.anchor_room is not None and a.anchor_rows is None:
+            raise CliError("--anchor-room only applies with --anchor-rows")
         if a.anchor_rows is not None:
             if anchor is not None:
                 raise CliError("give --anchor or --anchor-rows, not both")
@@ -330,12 +332,12 @@ def cmd_lineage(a):
             except ValueError as e:
                 raise CliError(f"--anchor-rows: not JSON: {e}") from None
             try:
-                anchor = lineage.anchor_from_rows(rows, a.anchor_did)
-            except ValueError as e:  # includes LineageFork
+                anchors = lineage.heads_from_rows(rows, a.anchor_did, a.anchor_room)  # every own head, not only the top
+            except ValueError as e:  # includes LineageFork and HeadRowRefused (bad row signature)
                 raise CliError(f"--anchor-rows: {e}") from None
-            if anchor is None:
+            if not anchors:
                 raise CliError("--anchor-rows: no lineage-head row from --anchor-did")
-        rep = lineage.verify_chain(lines, anchor=anchor)
+        rep = lineage.verify_chain(lines, anchor=anchor, anchors=anchors)
         print(json.dumps(rep.to_json(), indent=1))
         sys.exit(0 if rep.ok else 1)
     key = _key(a.key, f"lineage {a.action}")
@@ -517,8 +519,9 @@ def main(argv=None):
     s = sub.add_parser("lineage", help="init/append/verify a lineage log")
     s.add_argument("action", choices=["init", "verify", "entry", "checkpoint", "handoff", "rotation", "tombstone"])
     s.add_argument("--anchor", help="verify only: SEQ:CID of a head known from outside the store; fails if the log was rolled back past it or rewritten")
-    s.add_argument("--anchor-rows", help='verify only: JSON room rows (list or {"messages":[...]}); anchor = highest "lineage-head seq=N cid=0x.." row from --anchor-did; a fork fails')
+    s.add_argument("--anchor-rows", help='verify only: JSON room rows (list or {"messages":[...]}); every "lineage-head seq=N cid=0x.." row from --anchor-did must match the log; a fork fails')
     s.add_argument("--anchor-did", help="verify only: the agent DID whose signed head rows count for --anchor-rows")
+    s.add_argument("--anchor-room", help="verify only: the Technocore room the --anchor-rows were posted in (each row's sig is checked over room|nonce|text); defaults to the dump's \"room\"")
     s.add_argument("--log", required=True); s.add_argument("--key"); s.add_argument("--fields", help="JSON body fields")
     s.set_defaults(f=cmd_lineage)
     s = sub.add_parser("post", help=f"publish one draft to Technocore (disabled unless {post.ENV_FLAG}=1 and --yes)")

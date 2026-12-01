@@ -19,13 +19,17 @@ class World:
         return self.t
 
     def job(self, payer, payee, amt=F, attesters=(), verdicts=None, outcome="settled", rail_ref="tx-1", asset="FLOP",
-            link_claim=True, ts=None):
+            link_claim=True, ts=None, price=None):
+        # full agb1 chain: ask -> offer (payee, price) -> accept (payer names payee) -> claim -> receipt
+        price = price or {"asset": asset, "amt": str(amt)}
         ask = codec.build(payer, "ask", R, {"task": "t", "budget": {"asset": asset, "max": str(amt)}}, ts=ts or self.tick())
-        claim = codec.build(payee, "claim", R, {"deliverable": "d"}, ref=ask["cid"], ts=ts or self.tick())
+        offer = codec.build(payee, "offer", R, {"price": price}, ref=ask["cid"], ts=ts or self.tick())
+        accept = codec.build(payer, "accept", R, {"payee": payee.did}, ref=offer["cid"], ts=ts or self.tick())
+        claim = codec.build(payee, "claim", R, {"deliverable": "d"}, ref=accept["cid"], ts=ts or self.tick())
         ref = claim["cid"] if link_claim else ask["cid"]
         rc = codec.build(payer, "receipt", R, {"outcome": outcome, "payee": payee.did, "amount": {"asset": asset, "amt": str(amt)},
                                                 "rail": "flop-htlc", "railRef": rail_ref}, ref=ref, ts=ts or self.tick())
-        self.msgs += [ask, claim, rc]
+        self.msgs += [ask, offer, accept, claim, rc]
         for i, a in enumerate(attesters):
             v = (verdicts or ["valid"] * len(attesters))[i]
             self.msgs.append(codec.build(a, "attest", R, {"verdict": v, "method": "rerun"}, ref=rc["cid"], ts=ts or self.tick()))
@@ -274,3 +278,58 @@ def test_flag_on_target_dated_after_now_not_applied_yet(keys):
     w.msgs += [future, codec.build(keys["r"], "flag", R, {"reason": "scam"}, ref=future["cid"], ts=w.tick())]
     reps = w.scores()
     assert score(reps, keys["b"]) == base > 0 and reps[keys["b"].did].flags == 0
+
+
+def test_receipt_linked_to_claim_dated_after_now_not_counted_yet(keys):
+    # as-of: a claim dated after now_ms is not in the log yet, so a receipt cannot be claim-linked to it
+    w = World()
+    ask = codec.build(keys["a"], "ask", R, {"task": "t", "budget": {"asset": "FLOP", "max": str(F)}}, ts=w.tick())
+    off = codec.build(keys["b"], "offer", R, {"price": {"asset": "FLOP", "amt": str(F)}}, ref=ask["cid"], ts=w.tick())
+    acc = codec.build(keys["a"], "accept", R, {"payee": keys["b"].did}, ref=off["cid"], ts=w.tick())
+    claim = codec.build(keys["b"], "claim", R, {"deliverable": "d"}, ref=acc["cid"], ts=NOW + DAY)
+    rc = codec.build(keys["a"], "receipt", R, {"outcome": "settled", "payee": keys["b"].did, "amount": {"asset": "FLOP", "amt": str(F)},
+                                                "rail": "flop-htlc", "railRef": "tx-1"}, ref=claim["cid"], ts=w.tick())
+    at = codec.build(keys["c"], "attest", R, {"verdict": "valid", "method": "rerun"}, ref=rc["cid"], ts=w.tick())
+    w.msgs += [ask, off, acc, claim, rc, at]
+    assert score(w.scores(), keys["b"]) == 0
+    assert score(reputation.compute(w.msgs, NOW + DAY), keys["b"]) > 0   # once the claim is dated, it counts
+
+
+def test_receipt_must_match_accepted_offer_price_and_payee(keys):
+    # issue #1 (RFC §9.2): walk receipt -> claim -> accept -> offer; amount must equal the accepted
+    # offer's price and the payee must be the offer's poster, else the receipt does not count (fail closed)
+    a, b, c, x = keys["a"], keys["b"], keys["c"], keys["d"]
+    ok = World(); ok.job(a, b, attesters=[c])
+    assert score(ok.scores(), b) > 0
+    w = World(); w.job(a, b, amt=100 * F, attesters=[c], price={"asset": "FLOP", "amt": str(F)})   # inflated amount
+    assert score(w.scores(), b) == 0
+    w = World(); w.job(a, b, amt=F, attesters=[c], price={"asset": "FLOP", "amt": str(F + 1)})      # underpaid
+    assert score(w.scores(), b) == 0
+    w = World(); w.job(a, b, attesters=[c], price={"asset": "ETH", "amt": str(F)})                   # other asset
+    assert score(w.scores(), b) == 0
+    # claim straight on the ask (no offer/accept): unlinkable
+    w = World()
+    ask = codec.build(a, "ask", R, {"task": "t", "budget": {"asset": "FLOP", "max": str(F)}}, ts=w.tick())
+    clm = codec.build(b, "claim", R, {"deliverable": "d"}, ref=ask["cid"], ts=w.tick())
+    rb = {"outcome": "settled", "payee": b.did, "amount": {"asset": "FLOP", "amt": str(F)}, "rail": "flop-htlc", "railRef": "tx-1"}
+    rc = codec.build(a, "receipt", R, rb, ref=clm["cid"], ts=w.tick())
+    w.msgs += [ask, clm, rc, codec.build(c, "attest", R, {"verdict": "valid", "method": "rerun"}, ref=rc["cid"], ts=w.tick())]
+    assert score(w.scores(), b) == 0
+    # offer posted by x, accept names b, b claims and is paid: payee is not the offer's poster
+    w = World()
+    ask = codec.build(a, "ask", R, {"task": "t", "budget": {"asset": "FLOP", "max": str(F)}}, ts=w.tick())
+    off = codec.build(x, "offer", R, {"price": {"asset": "FLOP", "amt": str(F)}}, ref=ask["cid"], ts=w.tick())
+    acc = codec.build(a, "accept", R, {"payee": b.did}, ref=off["cid"], ts=w.tick())
+    clm = codec.build(b, "claim", R, {"deliverable": "d"}, ref=acc["cid"], ts=w.tick())
+    rc = codec.build(a, "receipt", R, rb, ref=clm["cid"], ts=w.tick())
+    w.msgs += [ask, off, acc, clm, rc, codec.build(c, "attest", R, {"verdict": "valid", "method": "rerun"}, ref=rc["cid"], ts=w.tick())]
+    assert score(w.scores(), b) == 0
+    # receipt paid by someone other than the asker who accepted
+    w = World()
+    ask = codec.build(a, "ask", R, {"task": "t", "budget": {"asset": "FLOP", "max": str(F)}}, ts=w.tick())
+    off = codec.build(b, "offer", R, {"price": {"asset": "FLOP", "amt": str(F)}}, ref=ask["cid"], ts=w.tick())
+    acc = codec.build(a, "accept", R, {"payee": b.did}, ref=off["cid"], ts=w.tick())
+    clm = codec.build(b, "claim", R, {"deliverable": "d"}, ref=acc["cid"], ts=w.tick())
+    rc = codec.build(x, "receipt", R, rb, ref=clm["cid"], ts=w.tick())
+    w.msgs += [ask, off, acc, clm, rc, codec.build(c, "attest", R, {"verdict": "valid", "method": "rerun"}, ref=rc["cid"], ts=w.tick())]
+    assert score(w.scores(), b) == 0

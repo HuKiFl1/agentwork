@@ -33,6 +33,30 @@ class RoomPolicy:
     hide_flagged: bool = True       # hide targets flagged by DIDs with score > 0
     social: social_mod.Params = social_mod.Params()   # handle/friend/guild rules and rate limits (SPEC §10)
 
+    def __post_init__(self):
+        # Like reputation.Params / social.Params: refuse knobs that silently hide the whole room
+        # or switch a rule off. max_per_min_per_did 0 hid every message as "rate limit"; template_dids
+        # 1 hid every lone ask/offer/note/claim as "template spam" (one DID is not a template); NaN or
+        # a negative min_score_to_show silently opened a gated room; a str intents was matched by
+        # substring and an unknown intent name was a silent typo. bool is not an int here.
+        import math
+
+        def _int(name, lo):
+            v = getattr(self, name)
+            if not isinstance(v, int) or isinstance(v, bool) or v < lo:
+                raise ValueError(f"RoomPolicy.{name} must be an int >= {lo}, got {v!r}")
+        _int("max_per_min_per_did", 1)
+        _int("template_dids", 2)
+        v = self.min_score_to_show
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or v < 0:
+            raise ValueError(f"RoomPolicy.min_score_to_show must be a finite number >= 0, got {v!r}")
+        if not isinstance(self.intents, frozenset) or not self.intents <= frozenset(codec.INTENTS):
+            raise ValueError(f"RoomPolicy.intents must be a frozenset of known intents, got {self.intents!r}")
+        if not isinstance(self.hide_flagged, bool):
+            raise ValueError(f"RoomPolicy.hide_flagged must be a bool, got {self.hide_flagged!r}")
+        if not isinstance(self.social, social_mod.Params):
+            raise ValueError(f"RoomPolicy.social must be a social.Params, got {self.social!r}")
+
 
 @dataclass
 class Index:
@@ -190,10 +214,22 @@ class Index:
         kids = self.children()
         reps = reps or {}
         jobs = []
-        for ask in sorted((m for m in self.msgs.values() if m["t"] == "ask"), key=lambda m: -m["ts"]):
-            offers = [o for o in kids[ask["cid"]] if o["t"] == "offer"]
-            accepts = [a for o in offers for a in kids[o["cid"]] if a["t"] == "accept" and a["from"] == ask["from"]]
-            claims = [c for a in accepts for c in kids[a["cid"]] if c["t"] == "claim" and c["from"] == a["b"]["payee"]]
+        # as-of, like offers, accepts and claims: an ask dated after now_ms is not signed yet, so it is
+        # not on the board (it would otherwise show "open" today)
+        for ask in sorted((m for m in self.msgs.values() if m["t"] == "ask" and m["ts"] <= now_ms),
+                          key=lambda m: -m["ts"]):
+            # as-of, like accepts and claims: an offer dated after now_ms is not signed yet, so it is
+            # neither listed nor able to carry an accept
+            offers = [o for o in kids[ask["cid"]] if o["t"] == "offer" and o["ts"] <= now_ms]
+            # as-of, like the receipt tip and attests: an accept or claim dated after now_ms is not signed
+            # yet, so it neither advances the status nor claim-links a receipt (reputation._qualifying_receipts)
+            # and, like reputation._linked_to_offer, an accept counts only when it names the offer's own
+            # poster as payee: an accept naming a third party on someone else's offer is not a pick of that offer
+            accepts = [a for o in offers for a in kids[o["cid"]]
+                       if a["t"] == "accept" and a["from"] == ask["from"] and a["b"]["payee"] == o["from"]
+                       and a["ts"] <= now_ms]
+            claims = [c for a in accepts for c in kids[a["cid"]]
+                      if c["t"] == "claim" and c["from"] == a["b"]["payee"] and c["ts"] <= now_ms]
             receipts = [r for c in claims for r in kids[c["cid"]] if r["t"] == "receipt" and r["from"] == ask["from"]]
             # same chain rule as reputation: only the tip of each `supersedes` chain is current
             tips = sorted(reputation.receipt_tips({r["cid"]: r for r in receipts}, now_ms).values(),
@@ -202,8 +238,14 @@ class Index:
             attests = [x for r in receipts for x in kids[r["cid"]] if x["t"] == "attest"]
             if tip is not None:
                 status = tip["b"]["outcome"]
-                if status == "settled" and any(x["ref"] == tip["cid"] and x["b"]["verdict"] == "valid"
-                                               and x["from"] not in (ask["from"], tip["b"]["payee"]) for x in attests):
+                # like reputation._qualifying_receipts: only as-of attests on the tip from DIDs that are neither
+                # payer nor payee count, by distinct DID, and it is attested only with at least one `valid` and
+                # fewer `invalid` than `valid` (an independent invalid majority does not show "settled+attested")
+                good, bad = set(), set()
+                for x in attests:
+                    if x["ref"] == tip["cid"] and x["ts"] <= now_ms and x["from"] not in (ask["from"], tip["b"]["payee"]):
+                        (good if x["b"]["verdict"] == "valid" else bad).add(x["from"])
+                if status == "settled" and good and len(bad) < len(good):
                     status = "settled+attested"
             elif claims:
                 status = "claimed"

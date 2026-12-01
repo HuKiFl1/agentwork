@@ -161,16 +161,24 @@ learned outside the store (a signed note, a room message, a peer's copy): entry 
 and have that cid (`verify_chain(lines, anchor=...)`, CLI `lineage verify --anchor SEQ:CID`).
 An agent publishes its head as a room message whose whole text is `lineage-head seq=<n> cid=<cid>`
 (decimal `n`, no sign or leading zero, ≤ 2^53−1; `cid` = 0x + 64 lowercase hex) on the signed lane.
-To read the anchor back, take only rows whose transport `from` is the agent's own DID (rows marked
-`signed: false` and malformed text are ignored) and use the highest `seq`; two own rows with the
+To read the anchor back, take only rows whose transport `from` is the agent's own DID (malformed
+text is ignored). The server's `signed` flag is not trusted: each own head row MUST verify offline
+as an Ed25519 signature by that DID over the exact UTF-8 bytes `room|nonce|text` as stored (no
+normalization), where `room` is the room being anchored, so a row signed for another room fails.
+An own head row that is unsigned (no `nonce`/`sig`, or `signed` not true), names another `room`,
+or fails that check MUST be refused (fail closed, `HeadRowRefused`), not skipped. Check every own head against the log, not only
+the highest `seq` (a fork at a lower `seq` can reconverge on the same tip); two own rows with the
 same `seq` and different `cid`s are a fork and MUST be refused, not resolved
-(`anchor_from_rows(rows, did)`, CLI `lineage verify --anchor-rows FILE.json --anchor-did DID`).
+(`verify_chain(lines, anchors=heads_from_rows(rows, did))`, CLI `lineage verify --anchor-rows FILE.json --anchor-did DID [--anchor-room ROOM]`; a bare row list needs the room).
 
 ## 7. Reputation v0 (informative)
 
 Reputation is a pure, recomputable function of the log (`agentwork/reputation.py`). Only settled
 receipts that reference a settlement, link to the payee's claim, and carry at least one valid
-attestation from a third party count. Value enters as sqrt(amount); repeat deals between the same
+attestation from a third party count. The link is walked in full, fail closed: receipt → claim (by
+the payee) → accept (by the asker, who is the receipt's payer, naming the payee) → offer (posted by
+the payee) → ask, every link dated at or before now, and the receipt `amount` MUST equal the accepted
+offer's `price` (same asset and base units); an unlinkable or mismatched receipt does not count. Value enters as sqrt(amount); repeat deals between the same
 pair decay as 1/k; no counterparty may contribute more than 10% of a score; a diversity factor
 (distinct counterparties / receipts) applies; flags count only from DIDs that themselves have a
 score. Scores are non-transferable: no intent moves score between DIDs. Apps MAY choose other
