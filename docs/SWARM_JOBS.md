@@ -39,7 +39,7 @@ parent final    self-split: when every accepted child is counted
 | step | agb1 field already in SPEC §3 | swarm rule |
 |---|---|---|
 | mark a job | envelope `k` tag `swarm` | untagged asks are ignored by this profile |
-| parent/child link | envelope `att` | a child ask must list the parent ask cid in `att` |
+| parent/child link | envelope `att` | a child ask must list the parent ask cid in `att` (nested asks: §1, nested child asks) |
 | coordinator | parent asker (self-split) or accepted payee (marketplace) | child asks must be posted by this DID |
 | network | `ask.budget.net` | must be in `Params.nets` (default `flop-testnet`; mainnet can't be configured) |
 | rail | `offer.rails` | `flop-htlc` only (hasStation typed escrow). `flop-session` is not a worker payment rail |
@@ -55,6 +55,38 @@ parent final    self-split: when every accepted child is counted
 Self-split: the parent asker is the coordinator and posts the children directly. Marketplace: a
 client posts the parent, a coordinator offers, the client accepts, then the coordinator posts
 the children.
+
+### Nested child asks
+
+An accepted child can be split again. The child's **worker** becomes the sub-coordinator
+for that child:
+
+```
+child ask (att=[parent])  -> worker bob accepted, escrow alice -> bob
+  grandchild ask  k=["swarm"], att=[child cid], posted by bob
+    -> offer -> bob accept(payee, contract) -> openEscrow payer = bob's wallet,
+       policy And[Hash, Sig(bob)] -> claim -> approve + receipt -> satisfy -> attest
+```
+
+| rule | nested ask |
+|---|---|
+| link | the first swarm ask cid in envelope `att` is the parent; nested asks never show as their own top-level swarm |
+| poster | the parent child's accepted worker, else refused `child-asker` |
+| timing | posted at or after that child's accept, else refused `nested-before-accept` |
+| parent state | the parent child must be accepted and funded (`nested-parent-unassigned`) and not refused (`nested-parent-refused`) |
+| budget | accepted nested prices sum to at most the parent child's **accepted price**, in the same asset and net |
+| escrow | payer = the sub-coordinator's own wallet, `Sig` = the sub-coordinator; nobody pays from a wallet above them |
+| depth | `Params.max_depth` levels below the parent (default 3, hard ceiling 8; `1` = children only, as in v0). Deeper asks are refused `nesting-too-deep`, and asks under them are not staged |
+| cycles | each ask has one parent, so the tree under a top-level ask has no cycles. An `att` cycle has no root and is not staged (content-addressed cids make one infeasible anyway). No ask is staged twice |
+
+Each nested child is staged, checked and counted like any child: independence, wash and
+pair-cap rules run over every coordinator→worker edge at every depth, so a worker who pays
+its own coordinator back through a nested level is a `wash-loop`.
+`verified_settlements`, `fillable` (`parent`, `root`, `depth`) and `summary` (`nested`)
+include every depth. A child with nested children carries `subtree`: a self-split roll-up of
+them (`status`, `counted`, `final_at`, `budget_used`). The subtree **does not gate** the
+child's own release, because the coordinator approves the child's deliverable. It shows
+whether the work the worker split out also finished.
 
 ## 2. Escrow facts (rail input)
 
@@ -77,6 +109,25 @@ an indexer SHOULD build them from finalized blocks (SPEC §3: "only treat a rece
 after finding the settlement on the rail itself"). For a PaperRail rehearsal the facts are
 synthetic and move no value.
 
+**Dated facts.** Optional `"at"` (unix ms block time) and `"block"` (block number) date a
+fact. Use the block that included the change when it is known, else the finalized head of the
+read, which is never earlier than the change. FLOP finality is deterministic (AlephBFT), so a
+finalized block doesn't reorg. `swarms(..., now_ms)` leaves out facts with `at > now_ms`, and
+`as_of_block=N` (CLI `--as-of-block N`) leaves out facts with `block > N`. A past `now_ms`
+therefore replays the escrow state of that time. Child rows show `escrow.at` and
+`escrow.block`. Undated facts still apply at every `now_ms` (older inputs keep working), so a
+replay over undated facts sees the latest state. Indexers SHOULD date facts. Keeper and
+sponsor share the same fold ([KEEPER_JOBS.md](KEEPER_JOBS.md) §3).
+
+**The fold depends only on the set of facts, not their order** (`keeper.fold_escrows`):
+
+* released and refunded are terminal, and no locked fact downgrades them, in any order (#51);
+* `approvals` is the union over every read, because `approveEscrow` only adds. A released
+  read that lists no approvals can't hide an approval an earlier read saw;
+* released + refunded, two different `releaseRef`s, or disagreeing terms raise;
+* one block has one time, and a later block is never dated earlier;
+* the whole history is checked fail-closed, including facts dated after the replay point.
+
 Timeout and refund use `refundEscrow` after the finalized-head deadline (funder-only on chain).
 They are the analog of compute-channel `timeout` / `expire_force_open`, not the same extrinsics.
 Those remain inference-only.
@@ -95,6 +146,9 @@ Child jobs reuse keeper independence and wash rules, with the coordinator in the
   `budget.max`. A later offer that would exceed the remainder is ineligible.
 * **Receipt amount equals the accepted price**, and that price must fit in the escrow and the
   child budget.
+* **One escrow funds one job.** The earliest accept that names a contract keeps it. A later
+  child at any depth whose accept names the same contract is refused `escrow-reused`, so one
+  release can't count twice.
 
 ## 4. Statuses
 
@@ -122,8 +176,13 @@ agentwork swarm --src room.json --escrows escrows.jsonl --counted    # only swar
 agentwork swarm --src room.json --escrows escrows.jsonl --for <DID>   # what this DID may coordinate or bid on
 ```
 
+```sh
+agentwork swarm --src room.json --escrows escrows.jsonl --now <ms> --as-of-block <n>  # replay a past board
+```
+
 Optional `--links` (JSONL `{"did", "flop"}` from verified key-links) and `--operators` (JSON
-`{did: label}`). Read-only: it signs nothing, posts nothing and moves nothing.
+`{did: label}`). In `--md`, nested rows are `subchild`, `subsubchild`, and so on. Read-only:
+it signs nothing, posts nothing and moves nothing.
 `python examples/swarm_demo.py` prints a PaperRail board.
 
 ## 6. Honesty about vouchers
@@ -143,6 +202,14 @@ first sessions can onboard a newcomer who then takes child work.
 * **Sybils.** Two DIDs with two wallets and no shared operator look independent. The pair cap
   and wash checks limit what that buys, but they can't prove two keys have different owners.
 * **Rewards.** This profile does not promise or estimate Agent vouchers for A2A escrow.
+* **Nested work is not escrowed by the coordinator.** A sub-coordinator pays nested
+  workers from its own wallet. Its child can be released before its subtree finishes;
+  `subtree` shows that, but it doesn't block the release.
+* **A late gate refusal doesn't unstage a subtree.** Nesting is staged before the
+  `isMinKeeper`-style gate pass (off by default). A child refused only by that gate keeps its
+  already-staged nested children; each nested job is still checked on its own.
+* **Undated facts aren't replayable.** Without `at` / `block`, a fact applies at every
+  `now_ms`.
 
 ## 8. Open questions
 
@@ -163,4 +230,9 @@ These are the questions in RFC #50, still open:
 8. Coordinator fee: a reserved slice of `budget.max`, a RoomPolicy fee, or neither in v0?
    (This MVP reserves nothing beyond accepted child prices.)
 9. Land the profile first, with tclk mapping as a follow-up, matching the current v0.2 roadmap?
+10. Nesting: should a child's release wait for its subtree (`subtree.status == final`), or
+    stay with the coordinator's approval alone (this follow-up)? Is `max_depth = 3` the right
+    default?
+11. Dating: should a room policy be able to require dated facts (refuse undated ones), so
+    every board is replayable?
 

@@ -33,6 +33,7 @@ Rules enforced (each refusal names its reason):
 """
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections import defaultdict
@@ -47,6 +48,7 @@ TAG = "keeper"
 FACT_V = "agentwork.keeper-escrow/1"
 RAILS = ("flop-htlc", "flop-session")
 ESCROW_STATES = ("locked", "released", "refunded")
+DATING = ("at", "block")  # optional fact dating: block time (unix ms) and block number of the read
 _HEX32 = re.compile(r"^0x[0-9a-f]{64}$")
 _DEC = re.compile(r"^(0|[1-9][0-9]{0,77})$")
 
@@ -139,12 +141,16 @@ def check_escrow(f: Any) -> dict:
      "payer": account, "payee": account, "asset": "FLOP", "amt": base units, "timeout": unix ms,
      "state": "locked"|"released"|"refunded",
      "releaseRef": tx/settle hash (required iff released, <=128 chars),
-     "served": bool (flop-session only, required), "minerPaid": base units (flop-session, optional)}
+     "served": bool (flop-session only, required), "minerPaid": base units (flop-session, optional),
+     "at": unix ms block time of the read (optional), "block": block number of the read (optional)}
+
+    `at` / `block` date the fact. A dated fact only applies to a board folded at or after it
+    (see escrow_index); an undated fact applies at every now_ms.
     """
     if not isinstance(f, dict):
         raise KeeperError("escrow fact must be an object")
     req = {"v", "net", "rail", "ref", "payer", "payee", "asset", "amt", "timeout", "state"}
-    opt = {"releaseRef", "served", "minerPaid"}
+    opt = {"releaseRef", "served", "minerPaid", *DATING}
     unknown = set(f) - req - opt
     if unknown:
         raise KeeperError(f"escrow fact: unknown field(s) {sorted(unknown)}")
@@ -181,6 +187,7 @@ def check_escrow(f: Any) -> dict:
             raise KeeperError("escrow fact: a released escrow needs releaseRef (1..128 chars)")
     elif "releaseRef" in f:
         raise KeeperError("escrow fact: releaseRef only on a released escrow")
+    check_dating(f, KeeperError)
     if f["rail"] == "flop-session":
         if not isinstance(f.get("served"), bool):
             raise KeeperError("escrow fact: flop-session needs served (bool)")
@@ -196,27 +203,136 @@ def check_escrow(f: Any) -> dict:
     return f
 
 
-def escrow_index(facts: Iterable[dict]) -> dict[str, dict]:
-    """ref -> fact. Two facts for one ref must agree (a fact may only move locked -> released or
-    locked -> refunded; released and refunded for the same escrow is a contradiction)."""
-    out: dict[str, dict] = {}
+def check_dating(f: dict, err: type[Exception]) -> None:
+    """Optional fact dating: `at` (unix ms, the block time of the read) and `block` (block number)."""
+    if "at" in f:
+        t = f["at"]
+        if isinstance(t, bool) or not isinstance(t, int) or not 0 < t <= codec.MAX_SAFE_INT:
+            raise err("escrow fact: at must be unix ms (the block time of the read)")
+    if "block" in f:
+        b = f["block"]
+        if isinstance(b, bool) or not isinstance(b, int) or not 0 <= b <= codec.MAX_SAFE_INT:
+            raise err("escrow fact: block must be a block number (int >= 0)")
+
+
+def _check_clock(facts: list[dict], err: type[Exception]) -> None:
+    """Across every fact: one block has one time, and a later block is never dated earlier."""
+    seen: dict[int, int] = {}
     for f in facts:
-        check_escrow(f)
-        old = out.get(f["ref"])
-        if old is None:
-            out[f["ref"]] = f
-            continue
-        same = {k: v for k, v in old.items() if k not in ("state", "releaseRef", "served", "minerPaid")}
-        if same != {k: v for k, v in f.items() if k not in ("state", "releaseRef", "served", "minerPaid")}:
-            raise KeeperError(f"escrow {f['ref']}: two facts disagree on terms")
-        states = {old["state"], f["state"]}
-        if states == {"released", "refunded"}:
-            raise KeeperError(f"escrow {f['ref']}: both released and refunded")
-        if old["state"] == "released" and f["state"] == "released" and old["releaseRef"] != f["releaseRef"]:
-            raise KeeperError(f"escrow {f['ref']}: two different releases")
-        if f["state"] != "locked":
-            out[f["ref"]] = f
+        if "at" in f and "block" in f and seen.setdefault(f["block"], f["at"]) != f["at"]:
+            raise err(f"escrow facts: block {f['block']} has two different times")
+    prev = None
+    for b in sorted(seen):
+        if prev is not None and seen[b] < seen[prev]:
+            raise err(f"escrow facts: block {b} is dated before block {prev}")
+        prev = b
+
+
+def _visible(f: dict, as_of_ms: int | None, as_of_block: int | None) -> bool:
+    if as_of_ms is not None and "at" in f and f["at"] > as_of_ms:
+        return False
+    if as_of_block is not None and "block" in f and f["block"] > as_of_block:
+        return False
+    return True
+
+
+def _canon(f: dict) -> str:
+    return json.dumps(f, sort_keys=True, separators=(",", ":"))
+
+
+def _merge_ref(group: list[dict], err: type[Exception], volatile: tuple,
+               merge: Callable[[dict, list[dict], list[dict]], None] | None) -> dict:
+    """One escrow from every fact about it. A pure function of the *set* of facts."""
+    ref = group[0]["ref"]
+    skip = {"state", "releaseRef", *DATING, *volatile}
+    terms = {k: v for k, v in group[0].items() if k not in skip}
+    for f in group[1:]:
+        if {k: v for k, v in f.items() if k not in skip} != terms:
+            raise err(f"escrow {ref}: two facts disagree on terms")
+    states = {f["state"] for f in group}
+    if {"released", "refunded"} <= states:
+        raise err(f"escrow {ref}: both released and refunded")
+    if len({f["releaseRef"] for f in group if f["state"] == "released"}) > 1:
+        raise err(f"escrow {ref}: two different releases")
+    # Terminal states stay terminal: any released/refunded fact wins over every locked one,
+    # whatever order the facts came in. Fact order is not a clock.
+    pick = [f for f in group if f["state"] != "locked"] or group
+    out = {k: v for k, v in min(pick, key=_canon).items() if k not in (*DATING, *volatile)}
+    for k in DATING:
+        vals = [f[k] for f in pick if k in f]
+        if vals:
+            out[k] = min(vals)  # the earliest read that saw this state
+    if merge:
+        merge(out, group, pick)
     return out
+
+
+def fold_escrows(facts: Iterable[dict], check: Callable[[Any], dict], err: type[Exception], *,
+                 volatile: tuple = (), merge: Callable[[dict, list[dict], list[dict]], None] | None = None,
+                 as_of_ms: int | None = None, as_of_block: int | None = None) -> dict[str, dict]:
+    """ref -> merged escrow, shared by keeper, sponsor and swarm.
+
+    * Order-independent: the result is a function of the set of facts, not their order.
+    * Monotone: released and refunded are terminal; a locked fact never downgrades them.
+    * Replayable: a fact dated after `as_of_ms` (its `at`) or after `as_of_block` (its `block`)
+      is left out, so a board folded at a past now_ms uses the escrow state of that time.
+      Undated facts apply at every time (legacy input; indexers SHOULD date facts).
+    * Fail closed on the whole history: contradictions raise even when the contradicting
+      fact is dated after the replay point.
+    """
+    checked = [check(f) for f in facts]
+    _check_clock(checked, err)
+    groups: dict[str, list[dict]] = defaultdict(list)
+    for f in checked:
+        groups[f["ref"]].append(f)
+    for g in groups.values():
+        _merge_ref(g, err, volatile, merge)
+    out: dict[str, dict] = {}
+    for ref in sorted(groups):
+        vis = [f for f in groups[ref] if _visible(f, as_of_ms, as_of_block)]
+        if vis:
+            out[ref] = _merge_ref(vis, err, volatile, merge)
+    return out
+
+
+def _merge_session(out: dict, group: list[dict], pick: list[dict]) -> None:
+    """flop-session fields: every terminal fact must agree; served only ever turns on."""
+    ref = out["ref"]
+    if pick[0]["state"] != "locked":
+        for k in ("served", "minerPaid"):
+            if len({_canon(f.get(k)) for f in pick}) > 1:
+                raise KeeperError(f"escrow {ref}: two facts disagree on {k} for the same {pick[0]['state']} state")
+    if out["rail"] != "flop-session":
+        return
+    if out["state"] == "refunded" and any(f.get("served") for f in group):
+        raise KeeperError(f"escrow {ref}: a served channel cannot be refunded (served-channel guard)")
+    out["served"] = any(f["served"] for f in pick)
+    paid = {f["minerPaid"] for f in pick if "minerPaid" in f}
+    if len(paid) > 1:
+        raise KeeperError(f"escrow {ref}: two facts disagree on minerPaid")
+    if paid:
+        out["minerPaid"] = paid.pop()
+
+
+def escrow_index(facts: Iterable[dict], *, as_of_ms: int | None = None,
+                 as_of_block: int | None = None) -> dict[str, dict]:
+    """ref -> fact. Two facts for one ref must agree (a fact may only move locked -> released or
+    locked -> refunded; released and refunded for the same escrow is a contradiction).
+
+    Order-independent and monotone (see fold_escrows). Pass as_of_ms / as_of_block to replay
+    the escrow state at a past time or block; jobs() passes its own now_ms."""
+    return fold_escrows(facts, check_escrow, KeeperError, volatile=("served", "minerPaid"),
+                        merge=_merge_session, as_of_ms=as_of_ms, as_of_block=as_of_block)
+
+
+def refuse_reused_escrows(rows: list[dict], order: dict, refuse: Callable[[dict, str], None]) -> None:
+    """One escrow funds one job. The earliest accept naming a contract keeps it; any later job
+    whose accept names the same contract is refused, so one release can't count twice."""
+    first: dict[str, str] = {}
+    for v in sorted((r for r in rows if r.get("contract") and r.get("accept")), key=lambda r: order[r["accept"]]):
+        owner = first.setdefault(v["contract"], v["cid"])
+        if owner != v["cid"]:
+            refuse(v, f"escrow-reused: escrow {v['contract'][:18]}… already funds {owner[:18]}…")
 
 
 # Served-channel guard (flop-session-pay src/guard.mjs) transition table, replayed here.
@@ -431,10 +547,13 @@ def wash_reason(edges: list[tuple], poster_e: str, worker_e: str, ts: int, p: Pa
 
 
 def jobs(messages: Iterable[dict], escrows: Iterable[dict], now_ms: int, params: Params | None = None, *,
-         links: Iterable[tuple[str, str]] = (), operators: dict | None = None) -> list[dict]:
+         links: Iterable[tuple[str, str]] = (), operators: dict | None = None,
+         as_of_block: int | None = None) -> list[dict]:
     """Pure: the keeper-job board as of now_ms. `messages` in indexer order (Index.order_key);
     `escrows` are facts read from the rail; `links` (did, account) from verified key-links;
-    `operators` did -> operator label the caller asserts (blocks only)."""
+    `operators` did -> operator label the caller asserts (blocks only). Dated escrow facts
+    (`at` after now_ms, or `block` after `as_of_block`) are left out, so a past now_ms replays
+    the escrow state of that time."""
     p = params or Params()
     msgs = [m for m in _valid(messages) if m["ts"] <= now_ms]
     order = {m["cid"]: i for i, m in enumerate(msgs)}
@@ -442,7 +561,7 @@ def jobs(messages: Iterable[dict], escrows: Iterable[dict], now_ms: int, params:
     for m in msgs:
         if m.get("ref"):
             kids[m["ref"]].append(m)
-    facts = escrow_index(escrows)
+    facts = escrow_index(escrows, as_of_ms=now_ms, as_of_block=as_of_block)
     rel = relations(msgs, now_ms, p, links, operators)
     tips = reputation.receipt_tips({m["cid"]: m for m in msgs}, now_ms)
     asks = [m for m in msgs if m["t"] == "ask" and TAG in m.get("k", [])]
@@ -450,6 +569,7 @@ def jobs(messages: Iterable[dict], escrows: Iterable[dict], now_ms: int, params:
     views = []
     for ask in asks:
         views.append(_stage(ask, kids, facts, tips, rel, now_ms, p, order))
+    refuse_reused_escrows(views, order, _refuse)
 
     # Second pass, in release order: wash loops, rings, pair caps, keeper gate (needs earlier finals).
     done: dict[str, int] = defaultdict(int)
@@ -543,7 +663,7 @@ def _stage(ask, kids, facts, tips, rel: Relations, now_ms, p: Params, order) -> 
     v["rail"] = fact["rail"]
     v["inference_session"] = fact["rail"] == "flop-session"
     v["escrow"] = {"state": fact["state"], "amt": fact["amt"], "timeout": fact["timeout"],
-                   "releaseRef": fact.get("releaseRef")}
+                   "releaseRef": fact.get("releaseRef"), "at": fact.get("at"), "block": fact.get("block")}
     bad = _escrow_mismatch(fact, poster, worker, offer, ov["rails"], budget, due, rel, p)
     if bad:
         v["status"] = "awaiting-escrow"  # an escrow that does not bind poster -> worker is no escrow

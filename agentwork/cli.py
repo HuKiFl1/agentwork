@@ -441,6 +441,16 @@ def _jsonl_file(path: str, flag: str) -> list:
     return rows
 
 
+def _block_no(x: str) -> int:
+    try:
+        n = int(x, 10)
+    except ValueError:
+        n = -1
+    if n < 0:
+        raise argparse.ArgumentTypeError("must be a block number (int >= 0)")
+    return n
+
+
 def cmd_keeper(a):
     """Keeper jobs (docs/KEEPER_JOBS.md): read-only board of FLOP-escrowed agb1 jobs."""
     from . import keeper
@@ -461,7 +471,7 @@ def cmd_keeper(a):
             raise CliError('--operators must be one JSON object {"did:key:...": "operator label"}')
         ops = rows[0]
     try:
-        board = keeper.jobs(msgs, facts, now, links=links, operators=ops)
+        board = keeper.jobs(msgs, facts, now, links=links, operators=ops, as_of_block=a.as_of_block)
     except keeper.KeeperError as e:
         raise CliError(f"--escrows/--links: {e}") from None
     if a.for_did:
@@ -506,7 +516,7 @@ def cmd_sponsor(a):
             raise CliError('--operators must be one JSON object {"did:key:...": "operator label"}')
         ops = rows[0]
     try:
-        board = sponsor.sponsorships(msgs, facts, now, links=links, operators=ops)
+        board = sponsor.sponsorships(msgs, facts, now, links=links, operators=ops, as_of_block=a.as_of_block)
     except sponsor.SponsorError as e:
         raise CliError(f"--escrows/--links: {e}") from None
     if a.for_did:
@@ -556,7 +566,7 @@ def cmd_swarm(a):
             raise CliError('--operators must be one JSON object {"<DID>": "operator label"}')
         ops = rows[0]
     try:
-        board = swarm.swarms(msgs, facts, now, links=links, operators=ops)
+        board = swarm.swarms(msgs, facts, now, links=links, operators=ops, as_of_block=a.as_of_block)
     except swarm.SwarmError as e:
         raise CliError(f"--escrows/--links: {e}") from None
     if a.for_did:
@@ -579,10 +589,11 @@ def cmd_swarm(a):
             reasons = "; ".join(r["reasons"]).replace("|", "/")
             print(f"| parent | {r['cid'][:12]} | {r['status']} | {(r['coordinator'] or '')[-8:]} "
                   f"| {'yes' if r['counted'] else 'no'} | {len(r['children'])} | {reasons} |")
-            for ch in r["children"]:
+            for ch in swarm.walk(r["children"]):
                 creasons = "; ".join(ch["reasons"]).replace("|", "/")
-                print(f"| child | {ch['cid'][:12]} | {ch['status']} | {(ch['coordinator'] or '')[-8:]} "
-                      f"| {'yes' if ch['counted'] else 'no'} |  | {creasons} |")
+                kind = "child" if ch["depth"] == 1 else f"{'sub' * (ch['depth'] - 1)}child"
+                print(f"| {kind} | {ch['cid'][:12]} | {ch['status']} | {(ch['coordinator'] or '')[-8:]} "
+                      f"| {'yes' if ch['counted'] else 'no'} | {len(ch.get('children') or []) or ''} | {creasons} |")
         return
     print(json.dumps({"summary": swarm.summary(board), "swarms": rows}, indent=1, sort_keys=True, ensure_ascii=False))
 
@@ -708,6 +719,7 @@ def main(argv=None):
     s.add_argument("--technocore-room", nargs="*", help="read-only fetch of these Technocore rooms")
     s.add_argument("--limit", type=int, default=200); s.add_argument("--now", type=int)
     s.add_argument("--escrows", help="escrow facts read from the rail (JSON list or JSONL, agentwork.keeper-escrow/1)")
+    s.add_argument("--as-of-block", type=_block_no, help="replay: leave out escrow facts dated after this block (facts with `at` after --now are always left out)")
     s.add_argument("--links", help='verified key-links as JSONL rows {"did": ..., "flop": ...} (default: Path A, the key is the wallet)')
     s.add_argument("--operators", help='JSON object did -> operator label (only ever blocks self-fill)')
     s.add_argument("--status", nargs="*", choices=["open", "offered", "expired", "accepted-unfunded", "awaiting-escrow", "locked",
@@ -724,6 +736,7 @@ def main(argv=None):
     s.add_argument("--technocore-room", nargs="*", help="read-only fetch of these Technocore rooms")
     s.add_argument("--limit", type=int, default=200); s.add_argument("--now", type=int)
     s.add_argument("--escrows", help="escrow facts read from the rail (JSON list or JSONL, agentwork.keeper-escrow/1)")
+    s.add_argument("--as-of-block", type=_block_no, help="replay: leave out escrow facts dated after this block (facts with `at` after --now are always left out)")
     s.add_argument("--links", help='verified key-links as JSONL rows {"did": ..., "flop": ...} (default: Path A, the key is the wallet)')
     s.add_argument("--operators", help='JSON object did -> operator label (only ever blocks related parties)')
     s.add_argument("--counted", action="store_true", help="keep only sponsorships that count (final, independent, referral credit to the sponsor)")
@@ -737,6 +750,7 @@ def main(argv=None):
     s.add_argument("--technocore-room", nargs="*", help="read-only fetch of these Technocore rooms")
     s.add_argument("--limit", type=int, default=200); s.add_argument("--now", type=int)
     s.add_argument("--escrows", help="escrow facts read from the rail (JSON list or JSONL, agentwork.swarm-escrow/1)")
+    s.add_argument("--as-of-block", type=_block_no, help="replay: leave out escrow facts dated after this block (facts with `at` after --now are always left out)")
     s.add_argument("--links", help='verified key-links as JSONL rows {"did": ..., "flop": ...} (default: Path A, the key is the wallet)')
     s.add_argument("--operators", help='JSON object did -> operator label (only ever blocks related parties)')
     s.add_argument("--status", nargs="*", choices=["open", "offered", "splitting", "in-progress", "expired", "incomplete", "disputed", "released", "final", "refused"])

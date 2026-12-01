@@ -18,6 +18,12 @@ used to pay workers.
 The parent is final when the required children are final (self-split), and in
 marketplace mode when the client also receipts the coordinator.
 
+Nesting: an accepted child's worker may split it again. A grandchild ask lists the
+child ask cid in `att` and is posted by that worker, who is the sub-coordinator. Its
+budget is the child's accepted price, and its escrow is paid from the worker's own
+wallet. Depth is capped by `Params.max_depth`. Each nested child is staged and
+counted on its own; the child row carries a `subtree` roll-up.
+
 This module is a pure fold, like keeper.py. It never holds a key, never signs,
 never fetches and never moves funds. Escrow state comes in as *swarm-escrow
 facts* the caller read from the rail itself; `check_escrow` validates them
@@ -30,6 +36,8 @@ Rules enforced (each refusal names its reason):
 * non-custodial: escrow payer is the coordinator's own wallet, payee the worker's;
 * one wallet per participant, no self-fill, no wash loops (via keeper.relations);
 * receipt amount must equal the accepted price;
+* nested asks are posted by the parent child's accepted worker, after the accept, within
+  `max_depth`, and their accepted prices sum to at most that child's accepted price;
 * released escrows must show the coordinator's approval (the Sig leaf);
 * Testnet only: `budget.net` and every fact must name an allowed net (`flop-testnet`).
 """
@@ -49,6 +57,7 @@ FACT_V = "agentwork.swarm-escrow/1"
 RAIL = "flop-htlc"
 RAILS = (RAIL,)
 ESCROW_STATES = ("locked", "released", "refunded")
+MAX_DEPTH = 8  # hard ceiling for Params.max_depth
 _HEX32 = re.compile(r"^0x[0-9a-f]{64}$")
 _DEC = re.compile(r"^(0|[1-9][0-9]{0,77})$")
 
@@ -82,6 +91,7 @@ class Params:
     min_worker_jobs: int = 0
     min_attests: int = 1
     block_same_crew: bool = True
+    max_depth: int = 3            # nested child levels below the parent (1 = children only, as in v0)
 
     def __post_init__(self):
         def pos_int(v):
@@ -106,6 +116,8 @@ class Params:
             raise ValueError(f"Params.rails must be a non-empty subset of {RAILS} (workers are paid on {RAIL})")
         if not isinstance(self.block_same_crew, bool):
             raise ValueError("Params.block_same_crew must be a bool")
+        if not pos_int(self.max_depth) or not 1 <= self.max_depth <= MAX_DEPTH:
+            raise ValueError(f"Params.max_depth must be an int in 1..{MAX_DEPTH}, got {self.max_depth!r}")
 
     def keeper(self) -> keeper.Params:
         """Keeper knobs used for relations, wash, and isMinKeeper-style gates."""
@@ -173,12 +185,15 @@ def check_escrow(f: Any) -> dict:
      "state": "locked"|"released"|"refunded",
      "policy": {"combinator": "And", "clauses": [{"Hash": "0x…"}, {"Sig": "<coordinator account>"}]},
      "approvals": [accounts that called approveEscrow] (optional, default empty),
-     "releaseRef": tx hash (required iff released, <=128 chars)}
+     "releaseRef": tx hash (required iff released, <=128 chars),
+     "at": unix ms block time of the read (optional), "block": block number of the read (optional)}
+
+    A dated fact only applies to a board folded at or after it (see escrow_index).
     """
     if not isinstance(f, dict):
         raise SwarmError("escrow fact must be an object")
     req = {"v", "net", "rail", "ref", "payer", "payee", "asset", "amt", "timeout", "state", "policy"}
-    opt = {"releaseRef", "approvals"}
+    opt = {"releaseRef", "approvals", *keeper.DATING}
     unknown = set(f) - req - opt
     if unknown:
         raise SwarmError(f"escrow fact: unknown field(s) {sorted(unknown)}")
@@ -212,6 +227,7 @@ def check_escrow(f: Any) -> dict:
             raise SwarmError("escrow fact: a released escrow needs releaseRef (1..128 chars)")
     elif "releaseRef" in f:
         raise SwarmError("escrow fact: releaseRef only on a released escrow")
+    keeper.check_dating(f, SwarmError)
     approvals = f.get("approvals", [])
     if not isinstance(approvals, list) or not all(isinstance(a, str) for a in approvals):
         raise SwarmError("escrow fact: approvals must be a list of account strings")
@@ -236,37 +252,28 @@ def _sig_in_policy(policy: dict) -> str:
     raise SwarmError("policy: clauses must be Hash and Sig, one of each")
 
 
-def escrow_index(facts: Iterable[dict]) -> dict[str, dict]:
+def _merge_approvals(out: dict, group: list[dict], pick: list[dict]) -> None:
+    """approveEscrow only adds: the approvals are the union over every fact read for the escrow."""
+    out["approvals"] = sorted({a for f in group for a in f.get("approvals") or []})
+
+
+def escrow_index(facts: Iterable[dict], *, as_of_ms: int | None = None,
+                 as_of_block: int | None = None) -> dict[str, dict]:
     """ref -> fact. Two facts for one ref must agree (locked -> released or locked -> refunded).
 
     A later locked fact never replaces a terminal released or refunded state.
     Fact order is not a clock, so [released, locked] must fold the same as
-    [locked, released]. The previous 'replace unless this fact is a locked
-    with fewer approvals' rule let a later locked fact overwrite a finished
-    escrow when approvals were equal or longer.
+    [locked, released]. The fold is a function of the *set* of facts
+    (keeper.fold_escrows): terminal states win, approvals are the union, and two
+    terminal facts must agree. Dated facts (`at` after as_of_ms, or `block` after
+    as_of_block) are left out, so swarms() at a past now_ms replays the escrow
+    state of that time.
     """
-    out: dict[str, dict] = {}
-    for raw in facts:
-        f = check_escrow(raw)
-        old = out.get(f["ref"])
-        if old is None:
-            out[f["ref"]] = f
-            continue
-        skip = {"state", "releaseRef", "approvals"}
-        if {k: v for k, v in old.items() if k not in skip} != {k: v for k, v in f.items() if k not in skip}:
-            raise SwarmError(f"escrow {f['ref']}: two facts disagree on terms")
-        states = {old["state"], f["state"]}
-        if states == {"released", "refunded"}:
-            raise SwarmError(f"escrow {f['ref']}: both released and refunded")
-        if old["state"] == "released" and f["state"] == "released" and old["releaseRef"] != f["releaseRef"]:
-            raise SwarmError(f"escrow {f['ref']}: two different releases")
-        # Terminal states stay terminal. A later locked fact can only add
-        # approvals while the escrow is still locked.
-        if old["state"] in ("released", "refunded") and f["state"] == "locked":
-            continue
-        if f["state"] != "locked" or len(f.get("approvals") or []) >= len(old.get("approvals") or []):
-            out[f["ref"]] = f
-    return out
+    try:
+        return keeper.fold_escrows(facts, check_escrow, SwarmError, volatile=("approvals",),
+                                   merge=_merge_approvals, as_of_ms=as_of_ms, as_of_block=as_of_block)
+    except keeper.KeeperError as e:
+        raise SwarmError(str(e)) from None
 
 
 # ── board ─────────────────────────────────────────────────────────────────
@@ -296,8 +303,12 @@ def _parent_cid(ask: dict, swarm_ids: set[str]) -> str | None:
 
 
 def swarms(messages: Iterable[dict], escrows: Iterable[dict], now_ms: int, params: Params | None = None, *,
-           links: Iterable[tuple[str, str]] = (), operators: dict | None = None) -> list[dict]:
-    """Pure: the swarm board (top-level parents, each with children) as of now_ms."""
+           links: Iterable[tuple[str, str]] = (), operators: dict | None = None,
+           as_of_block: int | None = None) -> list[dict]:
+    """Pure: the swarm board (top-level parents, each with nested children) as of now_ms.
+
+    Messages after now_ms and dated escrow facts after now_ms (or after `as_of_block`)
+    are left out, so a past now_ms replays the board of that time."""
     p = params or Params()
     kp = p.keeper()
     msgs = [m for m in _valid(messages) if m["ts"] <= now_ms]
@@ -306,7 +317,7 @@ def swarms(messages: Iterable[dict], escrows: Iterable[dict], now_ms: int, param
     for m in msgs:
         if m.get("ref"):
             kids[m["ref"]].append(m)
-    facts = escrow_index(escrows)
+    facts = escrow_index(escrows, as_of_ms=now_ms, as_of_block=as_of_block)
     rel = keeper.relations(msgs, now_ms, kp, links, operators)
     tips = reputation.receipt_tips({m["cid"]: m for m in msgs}, now_ms)
     asks = [m for m in msgs if _is_swarm_ask(m)]
@@ -320,15 +331,16 @@ def swarms(messages: Iterable[dict], escrows: Iterable[dict], now_ms: int, param
     views = []
     for ask in asks:
         if _parent_cid(ask, swarm_ids):
-            continue  # nested parents appear under their parent
+            continue  # nested asks appear under their parent
+        # Each ask has one parent, so the tree under a top-level ask has no cycles; an
+        # `att` cycle (impossible with content-addressed cids) has no root and is skipped.
         views.append(_stage_parent(ask, children_of, kids, facts, tips, rel, now_ms, p, kp, order, swarm_ids))
 
-    # Wash / gate over all accepted children in release order, then roll up parent counted.
+    # Wash / gate over all accepted children (every depth) in release order, then roll up.
     done: dict[str, int] = defaultdict(int)
     edges: list[tuple] = []
-    child_rows = []
-    for v in views:
-        child_rows.extend(v["children"])
+    child_rows = [ch for v in views for ch in walk(v["children"])]
+    keeper.refuse_reused_escrows(child_rows, order, _refuse)
     for ch in sorted(child_rows, key=lambda c: (order.get(c.get("_release_cid") or c["cid"], 1 << 62))):
         if ch.get("_worker") and ch["status"] != "refused" and ch.get("_accept_ts") is not None:
             g = keeper._gate(ch["_worker"], ch["_accept_ts"], msgs, kp, done)
@@ -347,6 +359,8 @@ def swarms(messages: Iterable[dict], escrows: Iterable[dict], now_ms: int, param
             ch.pop(k, None)
 
     for v in views:
+        for ch in v["children"]:
+            _roll_up_subtree(ch, now_ms, p)
         _roll_up(v, now_ms, p, tips=tips, kids=kids, rel=rel,
                  client=v["client"], coordinator=v["coordinator"])
         for k in ("_coordinator", "_accept_ts", "_release_ts", "_release_cid"):
@@ -416,12 +430,15 @@ def _stage_parent(ask, children_of, kids, facts, tips, rel: keeper.Relations, no
 
     # Stage children posted by this coordinator (others are ignored as not part of the swarm).
     used = 0
+    seen = {ask["cid"]}
     for ch_ask in sorted(child_asks, key=lambda a: order[a["cid"]]):
-        ch = _stage_child(ch_ask, coordinator, budget, used, kids, facts, tips, rel, now_ms, p, kp, order)
-        # Reserve budget for an accepted child that was not rejected as over-budget.
-        if (ch.get("accept") and ch.get("price") and ch["status"] != "accepted-unfunded"
-                and not any("would exceed the parent budget" in r for r in ch["reasons"])):
-            used += int(ch["price"])
+        if ch_ask["cid"] in seen:
+            continue
+        seen.add(ch_ask["cid"])
+        ch = _stage_child(ch_ask, coordinator, budget, used, kids, facts, tips, rel, now_ms, p, kp, order,
+                          parent=ask["cid"], depth=1)
+        used += _reserved(ch)
+        _stage_nested(ch, children_of, kids, facts, tips, rel, now_ms, p, kp, order, seen)
         v["children"].append(ch)
     v["budget_used"] = str(used)
     if used > int(budget["max"]):
@@ -430,18 +447,104 @@ def _stage_parent(ask, children_of, kids, facts, tips, rel: keeper.Relations, no
     return v
 
 
+def _reserved(ch: dict) -> int:
+    """Budget an accepted child reserves (none if it was rejected as over-budget or unfunded)."""
+    if (ch.get("accept") and ch.get("price") and ch["status"] != "accepted-unfunded"
+            and not any("would exceed the parent budget" in r for r in ch["reasons"])):
+        return int(ch["price"])
+    return 0
+
+
+def walk(children: list[dict]) -> Iterable[dict]:
+    """Every child row at every depth, parents before their own children (pre-order)."""
+    for ch in children:
+        yield ch
+        yield from walk(ch.get("children") or [])
+
+
+def _new_child(ask: dict, coordinator: str | None, parent: str, depth: int) -> dict:
+    b = ask["b"]
+    return {"cid": ask["cid"], "kind": "child", "parent": parent, "depth": depth,
+            "coordinator": coordinator, "poster": ask["from"], "worker": None, "task": b["task"],
+            "budget": dict(b["budget"]), "due": b.get("due"), "rail": None, "contract": None, "price": None,
+            "offers": [], "accept": None, "claim": None, "receipt": None, "escrow": None,
+            "policy": None, "approvals": [], "attests": 0, "released_at": None, "final_at": None,
+            "status": "open", "stage": None, "counted": False, "reasons": [], "children": [],
+            "_worker": None, "_accept_ts": None, "_release_ts": None, "_release_cid": None}
+
+
+def _stage_nested(ch: dict, children_of, kids, facts, tips, rel: keeper.Relations, now_ms, p: Params,
+                  kp: keeper.Params, order, seen: set) -> None:
+    """Stage asks nested under child `ch` (att = ch's cid), recursively, up to p.max_depth.
+
+    The sub-coordinator is ch's accepted worker; the sub-budget is ch's accepted price.
+    `seen` guards against staging any ask twice (cycle and diamond protection)."""
+    subs = [a for a in sorted(children_of.get(ch["cid"], []), key=lambda a: order[a["cid"]])
+            if a["cid"] not in seen]
+    if not subs:
+        return
+    depth = ch["depth"] + 1
+    worker = ch.get("_worker")
+    if depth > p.max_depth:
+        why = f"nesting-too-deep: max_depth is {p.max_depth}"
+    elif ch["status"] == "refused":
+        why = "nested-parent-refused: the child this ask splits was refused"
+    elif not worker or not ch.get("price") or ch["status"] == "accepted-unfunded" or _reserved(ch) == 0:
+        why = "nested-parent-unassigned: a nested ask needs its parent child accepted (its worker splits it)"
+    else:
+        why = None
+    sub_budget = {"asset": ch["budget"]["asset"], "net": ch["budget"].get("net"), "max": ch["price"]}
+    used = 0
+    for a in subs:
+        if a["cid"] in seen:
+            continue  # listed twice, or staged elsewhere already
+        seen.add(a["cid"])
+        if why is None and a["ts"] < ch["_accept_ts"]:
+            g = _new_child(a, worker, ch["cid"], depth)
+            _refuse(g, "nested-before-accept: posted before its parent child was accepted")
+        elif why is None:
+            g = _stage_child(a, worker, sub_budget, used, kids, facts, tips, rel, now_ms, p, kp, order,
+                             parent=ch["cid"], depth=depth)
+            used += _reserved(g)
+            _stage_nested(g, children_of, kids, facts, tips, rel, now_ms, p, kp, order, seen)
+        else:
+            g = _new_child(a, worker, ch["cid"], depth)
+            _refuse(g, why)
+            # Its own nested asks are not staged; mark them seen so they never surface elsewhere.
+            stack = [a["cid"]]
+            while stack:
+                for x in children_of.get(stack.pop(), []):
+                    if x["cid"] not in seen:
+                        seen.add(x["cid"])
+                        stack.append(x["cid"])
+        ch["children"].append(g)
+    ch["budget_used"] = str(used)
+
+
+def _roll_up_subtree(ch: dict, now_ms: int, p: Params) -> None:
+    """Bottom-up: a child with nested children gets `subtree`, a self-split roll-up of them.
+
+    The subtree does not gate the child's own release: the coordinator approves the child's
+    deliverable. It tells readers whether the work the worker split out also finished."""
+    for g in ch.get("children") or []:
+        _roll_up_subtree(g, now_ms, p)
+    if not ch.get("children"):
+        return
+    pv = {"status": "in-progress", "mode": "self-split", "children": ch["children"], "due": ch["due"],
+          "reasons": [], "counted": False, "final_at": None, "released_at": None}
+    _roll_up(pv, now_ms, p)
+    ch["subtree"] = {"status": pv["status"], "counted": pv["counted"], "final_at": pv["final_at"],
+                     "released_at": pv["released_at"], "budget_used": ch.get("budget_used", "0"),
+                     "reasons": pv["reasons"]}
+
+
 def _stage_child(ask, coordinator: str, parent_budget: dict, used: int, kids, facts, tips,
-                 rel: keeper.Relations, now_ms, p: Params, kp: keeper.Params, order) -> dict:
+                 rel: keeper.Relations, now_ms, p: Params, kp: keeper.Params, order, *,
+                 parent: str, depth: int = 1) -> dict:
     b = ask["b"]
     due = b.get("due")
     budget = b["budget"]
-    v: dict[str, Any] = {"cid": ask["cid"], "kind": "child", "parent": next((c for c in (ask.get("att") or [])), None),
-                         "coordinator": coordinator, "poster": ask["from"], "worker": None, "task": b["task"],
-                         "budget": dict(budget), "due": due, "rail": None, "contract": None, "price": None,
-                         "offers": [], "accept": None, "claim": None, "receipt": None, "escrow": None,
-                         "policy": None, "approvals": [], "attests": 0, "released_at": None, "final_at": None,
-                         "status": "open", "stage": None, "counted": False, "reasons": [],
-                         "_worker": None, "_accept_ts": None, "_release_ts": None, "_release_cid": None}
+    v = _new_child(ask, coordinator, parent, depth)
     if ask["from"] != coordinator:
         _refuse(v, "child-asker: child asks must be posted by the coordinator")
         return v
@@ -501,7 +604,7 @@ def _stage_child(ask, coordinator: str, parent_budget: dict, used: int, kids, fa
     v["policy"] = pol
     v["approvals"] = list(fact.get("approvals") or [])
     v["escrow"] = {"state": fact["state"], "amt": fact["amt"], "timeout": fact["timeout"],
-                   "releaseRef": fact.get("releaseRef")}
+                   "releaseRef": fact.get("releaseRef"), "at": fact.get("at"), "block": fact.get("block")}
     bad = _escrow_mismatch(fact, coordinator, worker, offer, ov["rails"], budget, due, rel, p, parent_budget)
     if bad:
         v["status"] = "awaiting-escrow"
@@ -741,7 +844,7 @@ def fillable(board: list[dict], did: str, messages: Iterable[dict], now_ms: int,
     edges = []
     done: dict[str, int] = defaultdict(int)
     for s in board:
-        for ch in s["children"]:
+        for ch in walk(s["children"]):
             if ch.get("counted"):
                 done[ch["worker"]] += 1
             if ch.get("released_at") and ch.get("coordinator") and ch.get("worker"):
@@ -754,13 +857,14 @@ def fillable(board: list[dict], did: str, messages: Iterable[dict], now_ms: int,
             # The client may self-split (did == client); anyone else is a coordinator offer.
             coordinate.append({"cid": s["cid"], "client": s["client"], "task": s["task"],
                                "budget": s["budget"], "ok": why is None, "why_not": why})
-        for ch in s["children"]:
+        for ch in walk(s["children"]):
             if ch["status"] not in ("open", "offered"):
                 continue
             why = (rel.why_related(ch["coordinator"], did)
                    or keeper.wash_reason(edges, rel.ent(ch["coordinator"]), rel.ent(did), now_ms, kp)
                    or keeper._gate(did, now_ms, msgs, kp, done))
-            work.append({"cid": ch["cid"], "parent": s["cid"], "coordinator": ch["coordinator"],
+            work.append({"cid": ch["cid"], "parent": ch["parent"], "root": s["cid"], "depth": ch["depth"],
+                         "coordinator": ch["coordinator"],
                          "task": ch["task"], "budget": ch["budget"], "ok": why is None, "why_not": why})
     return {"coordinate": coordinate, "work": work}
 
@@ -769,7 +873,7 @@ def verified_settlements(board: list[dict]) -> frozenset:
     """(rail, railRef) of counted child jobs, for reputation.Params(verified_settlements=...)."""
     out = set()
     for s in board:
-        for ch in s["children"]:
+        for ch in walk(s["children"]):
             if ch.get("counted") and ch.get("rail") and ch.get("escrow") and ch["escrow"].get("releaseRef"):
                 out.add((ch["rail"], ch["escrow"]["releaseRef"]))
     return frozenset(out)
@@ -780,14 +884,16 @@ def summary(board: list[dict]) -> dict:
     child_by: dict[str, int] = defaultdict(int)
     n_children = 0
     counted_children = 0
+    nested = 0
     for s in board:
         by[s["status"]] += 1
-        for ch in s["children"]:
+        for ch in walk(s["children"]):
             n_children += 1
+            nested += ch["depth"] > 1
             child_by[ch["status"]] += 1
             if ch.get("counted"):
                 counted_children += 1
     return {"swarms": len(board), "by_status": dict(sorted(by.items())),
             "counted": sum(1 for s in board if s["counted"]),
             "children": n_children, "children_by_status": dict(sorted(child_by.items())),
-            "children_counted": counted_children}
+            "children_counted": counted_children, "nested": nested}

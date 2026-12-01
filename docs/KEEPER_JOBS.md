@@ -77,6 +77,38 @@ in `accept.contract`. Facts are only as good as the read behind them: an indexer
 from finalized blocks (SPEC §3: "only treat a receipt as verified after finding the settlement on
 the rail itself").
 
+### Dated facts and replay
+
+Every fact may carry two optional fields that date it:
+
+* `at`: unix ms, the block time of the block the fact was read at;
+* `block`: that block's number.
+
+Date a fact with the block that included the state change (lock, approve, release,
+refund) when the reader knows it. Otherwise use the finalized head the read was taken
+at. That head is never earlier than the change, so a replay never shows a state before
+it happened. FLOP finality is deterministic (AlephBFT): a finalized block is not
+reorged, so a dated fact does not move.
+
+`jobs(..., now_ms)` leaves out facts with `at > now_ms`. With `as_of_block=N` (CLI
+`--as-of-block N`) it also leaves out facts with `block > N`. A board folded at a past
+`now_ms` or block therefore uses the escrow state of that time, not the latest one.
+**Undated facts apply at every `now_ms`**, as before. That keeps older inputs working,
+but a past replay over undated facts still sees the latest escrow state, so indexers
+SHOULD date facts. `sponsor.sponsorships` and `swarm.swarms` share the same fold.
+
+The fold (`keeper.fold_escrows`, used by `escrow_index`) depends only on the *set* of
+facts, never their order:
+
+* released and refunded are terminal, and no locked fact downgrades them;
+* two facts for one escrow must agree on terms, so released + refunded, two different
+  `releaseRef`s, or two terminal reads with different `served` / `minerPaid` raise;
+* on `flop-session`, `served` only ever turns on, and a channel any read saw served
+  can't be refunded;
+* one block number has one time, and a later block is never dated earlier;
+* the whole history is checked fail-closed before the replay cut, so a contradiction
+  dated after the replay point still raises.
+
 ## 4. Independence rules
 
 **Non-custodial and one wallet per participant.** The escrow payer must be the poster's own wallet
@@ -103,6 +135,10 @@ DIDs that share a wallet or an operator are merged into one entity for the wash 
 A wash job may still be paid (it's the parties' money) but never counts. Attestations from DIDs
 related to either side don't count either.
 
+**One escrow funds one job.** The earliest accept that names a contract keeps it. A later job
+whose accept names the same contract is refused `escrow-reused`, so one release can't count
+twice (shared with swarm jobs).
+
 ## 5. Statuses
 
 `open → offered → accepted-unfunded | awaiting-escrow → locked → claimed → released → final`, plus
@@ -124,7 +160,8 @@ agentwork keeper --src room.json --escrows escrows.jsonl --for did:key:z6Mk...  
 ```
 
 Optional `--links` (JSONL `{"did", "flop"}` from verified key-links) and `--operators` (JSON
-`{did: label}`). Read-only: it signs nothing, posts nothing and moves nothing.
+`{did: label}`). `--now` and `--as-of-block` replay the board at a past time or block
+(§3, dated facts). Read-only: it signs nothing, posts nothing and moves nothing.
 
 ## 7. Limits (stated honestly)
 

@@ -175,13 +175,14 @@ def _acct(x: str) -> str:
 
 def sponsorships(messages: Iterable[dict], escrows: Iterable[dict], now_ms: int,
                  params: Params | None = None, *, links: Iterable[tuple[str, str]] = (),
-                 operators: dict | None = None) -> list[dict]:
+                 operators: dict | None = None, as_of_block: int | None = None) -> list[dict]:
     """Pure: every sponsored-session ask and its settlement, as of now_ms.
 
     `escrows` are agentwork.keeper-escrow/1 facts the caller read from the rail
     (the top-up HTLC, the newcomer's flop-session, and any earlier sessions used
     to decide whether the newcomer is new). `links` and `operators` have the
-    same meaning as in keeper.jobs (block only).
+    same meaning as in keeper.jobs (block only). Dated facts (`at` after now_ms, or
+    `block` after `as_of_block`) are left out, as in keeper.jobs.
     """
     p = params or Params()
     msgs = [m for m in _valid(messages) if m["ts"] <= now_ms]
@@ -191,7 +192,7 @@ def sponsorships(messages: Iterable[dict], escrows: Iterable[dict], now_ms: int,
         if m.get("ref"):
             kids[m["ref"]].append(m)
     try:
-        facts = keeper.escrow_index(escrows)
+        facts = keeper.escrow_index(escrows, as_of_ms=now_ms, as_of_block=as_of_block)
     except keeper.KeeperError as e:
         raise SponsorError(str(e)) from e
     rel = keeper.relations(msgs, now_ms, _kp(p), links, operators)
