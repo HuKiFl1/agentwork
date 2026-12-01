@@ -56,9 +56,16 @@ class Log:
 
     def work(self, payer, payee, *, dt, amt=FLOP, attester="judge", outcome="settled",
              rail_ref=None, claim=None, supersedes=None):
+        # Full ask -> offer -> accept -> claim -> receipt chain so reputation
+        # counts the receipt under Params.require_claim_link (default True since #39).
         self.key(attester)
         ask = self.m(payer, "ask", {"task": f"job for {payee}", "budget": {"asset": "FLOP", "max": str(amt)}}, dt)
-        cl = claim or self.m(payee, "claim", {"deliverable": f"d{self.n}"}, dt + 10, ref=ask["cid"])
+        if claim is None:
+            offer = self.m(payee, "offer", {"price": {"asset": "FLOP", "amt": str(amt)}}, dt + 4, ref=ask["cid"])
+            acc = self.m(payer, "accept", {"payee": self.did(payee)}, dt + 8, ref=offer["cid"])
+            cl = self.m(payee, "claim", {"deliverable": f"d{self.n}"}, dt + 10, ref=acc["cid"])
+        else:
+            cl = claim
         body = {"outcome": outcome, "payee": self.did(payee), "amount": {"asset": "FLOP", "amt": str(amt)},
                 "rail": "flop-htlc", "railRef": rail_ref or f"tx-{self.n}"}
         if supersedes:
