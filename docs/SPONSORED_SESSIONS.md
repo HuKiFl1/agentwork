@@ -166,3 +166,7 @@ nothing, posts nothing and moves nothing. `python examples/sponsor_demo.py` prin
    slot after they expire unused?
 4. Should refund-back be required for a second referral from the same sponsor, or stay
    optional forever?
+
+A follow-up draft, [REPUTATION_DELEGATION.md](REPUTATION_DELEGATION.md), treats a counted
+`referral_settled` event (and a signed `referred-by` note on a first settled job) as a
+light automatic credit to the referrer, next to explicit reputation stakes.

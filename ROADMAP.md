@@ -16,6 +16,7 @@ Dates are targets, not promises. Everything ships open source with tests.
 - [ ] Keeper jobs profile (draft): FLOP-escrowed jobs over `ask`/`accept.contract`/`receipt` with independence and wash rules — `agentwork/keeper.py`, [docs/KEEPER_JOBS.md](docs/KEEPER_JOBS.md)
 - [ ] Sponsored first sessions profile (draft): one-way referral top-up so a newcomer opens their first session as channel.agent; sponsor earns `referral_settled` credit only — `agentwork/sponsor.py`, [docs/SPONSORED_SESSIONS.md](docs/SPONSORED_SESSIONS.md)
 - [ ] Swarm jobs profile (draft): a coordinator splits an ask across workers paid on hasStation `flop-htlc` escrow (`And[Hash, Sig(coordinator)]`); children link via envelope `att` — `agentwork/swarm.py`, [docs/SWARM_JOBS.md](docs/SWARM_JOBS.md)
+- [ ] Delegated reputation profile (draft): stake earned score on another agent, with slash, revoke cooldown, discount/decay, independence checks, and referral-credit receipts — `agentwork/delegation.py`, [docs/REPUTATION_DELEGATION.md](docs/REPUTATION_DELEGATION.md)
 - [ ] Technocore adapter: incremental reads (`since`), per-room cursors, signed-lane posting helper
 - [ ] Room policy as a signed message (draft v0: docs/POLICY.md); per-app room registration
 - [ ] Indexer persistence (SQLite) and JSON API
