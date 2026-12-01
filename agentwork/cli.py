@@ -420,6 +420,71 @@ def _agent_ids(path: str) -> dict:
     return ids
 
 
+def _jsonl_file(path: str, flag: str) -> list:
+    """Read a JSON list or JSONL file of objects; bad input is one CliError line, never a traceback."""
+    try:
+        with _utf8(flag, path):
+            text = Path(path).read_text(encoding="utf-8")
+    except OSError as e:
+        raise CliError(f"{flag}: {e.strerror}: {path}") from None
+    try:
+        whole = json.loads(text)
+        rows = whole if isinstance(whole, list) else [whole]
+    except ValueError:
+        rows = []
+        for i, line in enumerate(text.splitlines(), 1):
+            if line.strip():
+                try:
+                    rows.append(json.loads(line))
+                except ValueError as e:
+                    raise CliError(f"{flag}: line {i} is not JSON ({e})") from None
+    return rows
+
+
+def cmd_keeper(a):
+    """Keeper jobs (docs/KEEPER_JOBS.md): read-only board of FLOP-escrowed agb1 jobs."""
+    from . import keeper
+    now = _now(a)
+    idx = _load(a)
+    msgs = sorted(idx.msgs.values(), key=idx.order_key)
+    facts = _jsonl_file(a.escrows, "--escrows") if a.escrows else []
+    links = []
+    if a.links:
+        for r in _jsonl_file(a.links, "--links"):
+            if not isinstance(r, dict) or not isinstance(r.get("did"), str) or not isinstance(r.get("flop"), str):
+                raise CliError('--links: each row must be {"did": "did:key:...", "flop": "<SS58 or 0x account>"} from a verified key-link')
+            links.append((r["did"], r["flop"]))
+    ops = {}
+    if a.operators:
+        rows = _jsonl_file(a.operators, "--operators")
+        if len(rows) != 1 or not isinstance(rows[0], dict):
+            raise CliError('--operators must be one JSON object {"did:key:...": "operator label"}')
+        ops = rows[0]
+    try:
+        board = keeper.jobs(msgs, facts, now, links=links, operators=ops)
+    except keeper.KeeperError as e:
+        raise CliError(f"--escrows/--links: {e}") from None
+    if a.for_did:
+        did = _did_filter(a.for_did)
+        print(json.dumps({"for": did, "fillable": [r for r in keeper.fillable(board, did, msgs, now, links=links, operators=ops)
+                                                    if r["ok"] or a.all]}, indent=1, sort_keys=True, ensure_ascii=False))
+        return
+    rows = board
+    if a.status:
+        rows = [r for r in rows if r["status"] in a.status]
+    if a.counted:
+        rows = [r for r in rows if r["counted"]]
+    if a.md:
+        print("| ask | status | worker | price (base units) | rail | counted | reasons |")
+        print("|---|---|---|---|---|---|---|")
+        for r in rows:
+            reasons = "; ".join(r["reasons"]).replace("|", "/")
+            print(f"| {r['cid'][:12]} | {r['status']} | {(r['worker'] or '')[-8:]} | {r['price'] or ''} | {r['rail'] or ''} "
+                  f"| {'yes' if r['counted'] else 'no'} | {reasons} |")
+        return
+    print(json.dumps({"summary": keeper.summary(board), "jobs": rows}, indent=1, sort_keys=True, ensure_ascii=False))
+
+
 def cmd_ge(a):
     from . import exchange
     _positive("--slots", a.slots)  # before --state is read; 0 used to fail later as "all 0 offer slots are in use"
@@ -536,6 +601,22 @@ def main(argv=None):
     s.add_argument("--receipt", help="receipt cid (proof)"); s.add_argument("--agent-ids", help="JSON file did -> agentId (proof)")
     s.add_argument("--device-key", help="64-hex IMD device key (device-did)")
     s.set_defaults(f=cmd_imd)
+    s = sub.add_parser("keeper", help="keeper jobs: Keep3r-style FLOP-escrowed agb1 jobs (read-only; Testnet only)")
+    s.add_argument("--src", nargs="*", help="local files (agb1 lines, JSONL records, room dumps)")
+    s.add_argument("--technocore-room", nargs="*", help="read-only fetch of these Technocore rooms")
+    s.add_argument("--limit", type=int, default=200); s.add_argument("--now", type=int)
+    s.add_argument("--escrows", help="escrow facts read from the rail (JSON list or JSONL, agentwork.keeper-escrow/1)")
+    s.add_argument("--links", help='verified key-links as JSONL rows {"did": ..., "flop": ...} (default: Path A, the key is the wallet)')
+    s.add_argument("--operators", help='JSON object did -> operator label (only ever blocks self-fill)')
+    s.add_argument("--status", nargs="*", choices=["open", "offered", "expired", "accepted-unfunded", "awaiting-escrow", "locked",
+                                                 "refund-due", "claimed", "release-overdue", "release-pending", "disputed",
+                                                 "released-unrecorded", "released", "final", "refunded",
+                                                 "refunded-after-delivery", "refused"])
+    s.add_argument("--counted", action="store_true", help="keep only jobs that count (final, independent, no wash)")
+    s.add_argument("--for", dest="for_did", help="list open keeper jobs this DID may bid on (self-fill, wash and gate checked)")
+    s.add_argument("--all", action="store_true", help="with --for: also list jobs it may not bid on, with the reason")
+    s.add_argument("--md", action="store_true", help="markdown table instead of JSON")
+    s.set_defaults(f=cmd_keeper)
     s = sub.add_parser("ge", help="Grand Exchange: off-chain order book for agent jobs (testnet play money)")
     s.add_argument("action", choices=["buy", "sell", "abort", "collect", "book", "guide", "history", "receipts", "feed"])
     s.add_argument("--state", default=str(Path.home() / ".agentwork" / "ge.jsonl"), help="event log (JSONL)")

@@ -13,6 +13,7 @@ Dates are targets, not promises. Everything ships open source with tests.
 ## v0.2: settlement and adapters
 - [ ] tclk/1 mapping: `offer`/`accept` ↔ tclk frames; receipt ↔ tclk `receipt` + contract id
 - [ ] Settlement verifier interface (`verified_settlements`) with a PaperRail/devnet implementation
+- [ ] Keeper jobs profile (draft): FLOP-escrowed jobs over `ask`/`accept.contract`/`receipt` with independence and wash rules — `agentwork/keeper.py`, [docs/KEEPER_JOBS.md](docs/KEEPER_JOBS.md)
 - [ ] Technocore adapter: incremental reads (`since`), per-room cursors, signed-lane posting helper
 - [ ] Room policy as a signed message (draft v0: docs/POLICY.md); per-app room registration
 - [ ] Indexer persistence (SQLite) and JSON API
