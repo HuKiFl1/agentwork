@@ -535,6 +535,58 @@ def cmd_sponsor(a):
                       "sponsorships": rows}, indent=1, sort_keys=True, ensure_ascii=False))
 
 
+
+def cmd_swarm(a):
+    """Swarm jobs (docs/SWARM_JOBS.md): read-only board of split asks paid on hasStation escrow."""
+    from . import swarm
+    now = _now(a)
+    idx = _load(a)
+    msgs = sorted(idx.msgs.values(), key=idx.order_key)
+    facts = _jsonl_file(a.escrows, "--escrows") if a.escrows else []
+    links = []
+    if a.links:
+        for r in _jsonl_file(a.links, "--links"):
+            if not isinstance(r, dict) or not isinstance(r.get("did"), str) or not isinstance(r.get("flop"), str):
+                raise CliError('--links: each row must be {"did": "<DID>", "flop": "<SS58 or 0x account>"} from a verified key-link')
+            links.append((r["did"], r["flop"]))
+    ops = {}
+    if a.operators:
+        rows = _jsonl_file(a.operators, "--operators")
+        if len(rows) != 1 or not isinstance(rows[0], dict):
+            raise CliError('--operators must be one JSON object {"<DID>": "operator label"}')
+        ops = rows[0]
+    try:
+        board = swarm.swarms(msgs, facts, now, links=links, operators=ops)
+    except swarm.SwarmError as e:
+        raise CliError(f"--escrows/--links: {e}") from None
+    if a.for_did:
+        did = _did_filter(a.for_did)
+        fill = swarm.fillable(board, did, msgs, now, links=links, operators=ops)
+        if not a.all:
+            fill = {"coordinate": [r for r in fill["coordinate"] if r["ok"]],
+                    "work": [r for r in fill["work"] if r["ok"]]}
+        print(json.dumps({"for": did, **fill}, indent=1, sort_keys=True, ensure_ascii=False))
+        return
+    rows = board
+    if a.status:
+        rows = [r for r in rows if r["status"] in a.status]
+    if a.counted:
+        rows = [r for r in rows if r["counted"]]
+    if a.md:
+        print("| kind | ask | status | coordinator | counted | children | reasons |")
+        print("|---|---|---|---|---|---|---|")
+        for r in rows:
+            reasons = "; ".join(r["reasons"]).replace("|", "/")
+            print(f"| parent | {r['cid'][:12]} | {r['status']} | {(r['coordinator'] or '')[-8:]} "
+                  f"| {'yes' if r['counted'] else 'no'} | {len(r['children'])} | {reasons} |")
+            for ch in r["children"]:
+                creasons = "; ".join(ch["reasons"]).replace("|", "/")
+                print(f"| child | {ch['cid'][:12]} | {ch['status']} | {(ch['coordinator'] or '')[-8:]} "
+                      f"| {'yes' if ch['counted'] else 'no'} |  | {creasons} |")
+        return
+    print(json.dumps({"summary": swarm.summary(board), "swarms": rows}, indent=1, sort_keys=True, ensure_ascii=False))
+
+
 def cmd_ge(a):
     from . import exchange
     _positive("--slots", a.slots)  # before --state is read; 0 used to fail later as "all 0 offer slots are in use"
@@ -679,6 +731,21 @@ def main(argv=None):
     s.add_argument("--all", action="store_true", help="with --for: also list ones they may not take, with the reason")
     s.add_argument("--md", action="store_true", help="markdown table instead of JSON")
     s.set_defaults(f=cmd_sponsor)
+
+    s = sub.add_parser("swarm", help="swarm jobs: split an ask across workers paid on hasStation flop-htlc escrow (read-only; Testnet only)")
+    s.add_argument("--src", nargs="*", help="local files (agb1 lines, JSONL records, room dumps)")
+    s.add_argument("--technocore-room", nargs="*", help="read-only fetch of these Technocore rooms")
+    s.add_argument("--limit", type=int, default=200); s.add_argument("--now", type=int)
+    s.add_argument("--escrows", help="escrow facts read from the rail (JSON list or JSONL, agentwork.swarm-escrow/1)")
+    s.add_argument("--links", help='verified key-links as JSONL rows {"did": ..., "flop": ...} (default: Path A, the key is the wallet)')
+    s.add_argument("--operators", help='JSON object did -> operator label (only ever blocks related parties)')
+    s.add_argument("--status", nargs="*", choices=["open", "offered", "splitting", "in-progress", "expired", "incomplete", "disputed", "released", "final", "refused"])
+    s.add_argument("--counted", action="store_true", help="keep only swarms that count (final, required children counted)")
+    s.add_argument("--for", dest="for_did", help="list open parent asks this DID may coordinate and child asks they may bid on")
+    s.add_argument("--all", action="store_true", help="with --for: also list ones they may not take, with the reason")
+    s.add_argument("--md", action="store_true", help="markdown table instead of JSON")
+    s.set_defaults(f=cmd_swarm)
+
     s = sub.add_parser("ge", help="Grand Exchange: off-chain order book for agent jobs (testnet play money)")
     s.add_argument("action", choices=["buy", "sell", "abort", "collect", "book", "guide", "history", "receipts", "feed"])
     s.add_argument("--state", default=str(Path.home() / ".agentwork" / "ge.jsonl"), help="event log (JSONL)")
